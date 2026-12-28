@@ -23,6 +23,8 @@ permissions:
 jobs:
   macos:
     uses: ./.github/workflows/macos.yml
+    with:
+      shipping_only: true
 
   windows:
     runs-on: windows-latest
