@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import logging
+import math
 
 import numpy as np
 
 from .capture import wait_stable
 from .grabber import Grabber
-from .win32utils import (Rect, WHEEL_DELTA, client_rect, get_cursor_pos, raw_window_rect,
-                         send_wheel, set_cursor_pos, smallest_child_at)
+from .native import (Rect, WHEEL_DELTA, child_rect_at, client_rect, get_cursor_pos, send_wheel,
+                     set_cursor_pos)
 
 log = logging.getLogger(__name__)
 
@@ -19,9 +20,9 @@ TEST_NOTCHES = 2
 def base_rect(top_hwnd: int, anchor: tuple[int, int]) -> Rect:
     """Rect of the deepest child window under the anchor, clipped to the client area."""
     client = client_rect(top_hwnd)
-    child = smallest_child_at(top_hwnd, *anchor, min_size=MIN_SIZE)
-    if child and child != top_hwnd:
-        r = raw_window_rect(child).intersect(client)
+    child = child_rect_at(top_hwnd, *anchor, min_size=MIN_SIZE)
+    if child is not None:
+        r = child.intersect(client)
         if r.width >= MIN_SIZE and r.height >= MIN_SIZE:
             return r
     return client
@@ -67,8 +68,11 @@ def detect_scroll_region(top_hwnd: int, anchor: tuple[int, int],
         log.info("region: nothing scrolled, using base %s", base)
         return base
 
-    x0, y0, x1, y1 = bbox
     w, h = base.width, base.height
+    # Frames are in pixels, which can be finer than screen units (Retina displays).
+    sx, sy = before.shape[1] / w, before.shape[0] / h
+    x0, x1 = int(bbox[0] / sx), min(w, math.ceil(bbox[2] / sx))
+    y0, y1 = int(bbox[1] / sy), min(h, math.ceil(bbox[3] / sy))
     # Content often doesn't span the full width (centered pages): widen to the base.
     if (x1 - x0) >= 0.5 * w:
         x0, x1 = 0, w

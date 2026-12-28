@@ -9,7 +9,7 @@ from __future__ import annotations
 from PySide6.QtCore import QPoint, QPointF, QRectF
 from PySide6.QtGui import QGuiApplication, QScreen
 
-from ..core.win32utils import MonitorInfo, Rect, monitors
+from ..core.native import MonitorInfo, Rect, monitors
 
 
 def _norm(name: str) -> str:

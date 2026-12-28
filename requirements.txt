@@ -1,6 +1,8 @@
 # Pinned runtime + build dependencies used for release builds.
 PySide6-Essentials==6.10.1
 mss==10.2.0
+pyobjc-framework-ApplicationServices==13.1; sys_platform == "darwin"
+pyobjc-framework-Quartz==13.1; sys_platform == "darwin"
 numpy==2.4.6
 Pillow==13.0.0
 pyinstaller==6.22.3

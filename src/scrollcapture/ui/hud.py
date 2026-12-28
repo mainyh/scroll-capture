@@ -9,7 +9,7 @@ from PySide6.QtCore import QElapsedTimer, QRect, QRectF, QSize, Qt, QTimer, Sign
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QProgressBar, QPushButton, QVBoxLayout, QWidget
 
-from ..core.win32utils import Rect, set_exclude_from_capture
+from ..core.native import Rect, set_exclude_from_capture
 from ..i18n import tr
 from . import icons
 from .screens import ScreenMap, map_for_point, screen_maps
@@ -26,6 +26,8 @@ class CaptureHud(QWidget):
                          | Qt.WindowType.Tool | Qt.WindowType.WindowDoesNotAcceptFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        # macOS hides tool windows when the target app becomes active unless told otherwise
+        self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
         self.setFixedWidth(300)
         self.setStyleSheet("""
             QLabel { color: #f2f4f7; background: transparent; }

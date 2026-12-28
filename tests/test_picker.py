@@ -1,7 +1,7 @@
 import pytest
 from PySide6.QtCore import QCoreApplication
 
-from scrollcapture.core.win32utils import Rect, WindowInfo
+from scrollcapture.core.geometry import Rect, WindowInfo
 from scrollcapture.ui import picker_overlay as po
 
 

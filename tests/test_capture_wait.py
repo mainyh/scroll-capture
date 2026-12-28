@@ -3,8 +3,8 @@ import time
 import numpy as np
 import pytest
 
-from scrollcapture.core import capture
-from scrollcapture.core.win32utils import MonitorInfo, Rect, clip_to_monitors
+from scrollcapture.core import capture, region
+from scrollcapture.core.geometry import MonitorInfo, Rect, clip_to_monitors
 
 
 class FakeGrab:
@@ -120,3 +120,27 @@ def test_partly_offscreen_region_is_clipped_to_main_monitor():
     r = Rect(1800, 1000, 2600, 1600)        # bottom part below both monitors
     assert clip_to_monitors(r, mons) == Rect(1920, 1000, 2600, 1440)
 
+
+
+def test_detected_region_is_in_screen_units_on_retina(monkeypatch):
+    """Frames have 2 pixels per screen point on Retina displays."""
+    before = np.zeros((1200, 1600, 3), np.uint8)
+    after = before.copy()
+    after[300:1000, 200:1500] = 255
+    frames = iter([before, after, before])
+    monkeypatch.setattr(region, "wait_stable", lambda *a, **k: next(frames))
+    monkeypatch.setattr(region, "base_rect", lambda *a: Rect(100, 50, 900, 650))
+    monkeypatch.setattr(region, "send_wheel", lambda *a: None)
+    monkeypatch.setattr(region, "set_cursor_pos", lambda *a: None)
+    monkeypatch.setattr(region, "get_cursor_pos", lambda: (0, 0))
+    assert region.detect_scroll_region(1, (400, 300)) == Rect(100, 200, 900, 550)
+
+
+def test_overlay_scrollbar_fading_is_not_scrolling(monkeypatch):
+    a = np.full((600, 800, 3), 255, np.uint8)
+    b = a.copy()
+    b[100:400, 780:794] = 120
+    monkeypatch.setattr(capture, "OVERLAY_SCROLLBARS", True)
+    assert capture.CaptureEngine._unchanged(a, b)
+    monkeypatch.setattr(capture, "OVERLAY_SCROLLBARS", False)
+    assert not capture.CaptureEngine._unchanged(a, b)

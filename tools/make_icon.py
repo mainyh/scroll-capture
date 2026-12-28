@@ -1,4 +1,4 @@
-"""Generate src/scrollcapture/resources/icon.ico (+ icon.png) with Pillow."""
+"""Generate src/scrollcapture/resources/icon.ico (+ icon.png, icon.icns) with Pillow."""
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -31,6 +31,7 @@ def main() -> None:
     im = draw()
     im.resize((256, 256), Image.LANCZOS).save(OUT / "icon.png")
     im.save(OUT / "icon.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+    im.save(OUT / "icon.icns")
     print("written", OUT)
 
 

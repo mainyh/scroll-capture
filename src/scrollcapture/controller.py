@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import logging
-import os
 import time
 from dataclasses import dataclass
 
@@ -10,10 +9,10 @@ from PySide6.QtCore import QObject, QThread, QTimer, Signal
 from PySide6.QtWidgets import QMessageBox
 
 from . import APP_NAME
-from .core import win32utils as w32
+from .core import native as w32
 from .core.capture import CaptureControl, CaptureEngine, CaptureOptions, CaptureOutcome
 from .core.region import detect_scroll_region
-from .core.win32utils import Rect, WindowInfo
+from .core.geometry import Rect, WindowInfo, app_name
 from .i18n import tr
 from .settings import Settings
 from .ui.editor_window import EditorWindow
@@ -38,7 +37,7 @@ class Target:
 
     @property
     def exe_name(self) -> str:
-        return os.path.basename(self.exe_path) if self.exe_path else ""
+        return app_name(self.exe_path)
 
     @property
     def region_size(self) -> tuple[int, int] | None:
@@ -148,9 +147,22 @@ class Controller(QObject):
             elif self.state == "idle":
                 self.pick("window", then_capture=True)
 
+    # ------------------------------------------------------------------ permissions
+    def _check_permissions(self) -> bool:
+        """macOS only: screen recording and accessibility must be granted by the user."""
+        missing = w32.missing_permissions()
+        if not missing:
+            return True
+        name = missing[0]
+        log.warning("missing permissions: %s", missing)
+        w32.request_permission(name)          # adds the app to the list and opens System Settings
+        self.main.show()
+        QMessageBox.information(self.main, APP_NAME, tr(f"perm.{name}"))
+        return False
+
     # ------------------------------------------------------------------ picking
     def pick(self, mode: str, then_capture: bool) -> None:
-        if self.state != "idle":
+        if self.state != "idle" or not self._check_permissions():
             return
         self.state = "picking"
         self.main.hide()
@@ -178,7 +190,7 @@ class Controller(QObject):
             self._show_main_with_target()
 
     def _window_chosen(self, win: WindowInfo) -> None:
-        if self.state != "idle":
+        if self.state != "idle" or not self._check_permissions():
             return
         w32.restore_window(win.hwnd)
         win = w32.window_info(win.hwnd)
@@ -254,6 +266,9 @@ class Controller(QObject):
             return
         if self.target is None:
             self.pick("window", then_capture=True)
+            return
+        if not self._check_permissions():
+            self.hud.finish()
             return
         if not self._check_target():
             self.hud.finish()

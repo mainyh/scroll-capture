@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame, QHBoxLayout, Q
 
 from .. import APP_NAME
 from ..core import exporter
-from ..i18n import tr
+from ..i18n import shortcut_text, tr
 from ..settings import Settings
 from . import theme
 from .image_canvas import ImageCanvas
@@ -71,7 +71,7 @@ class EditorWindow(QMainWindow):
         self.act_crop.toggled.connect(self._toggle_crop)
         self.act_undo = QAction(tr("ed.undo"), self)
         self.act_undo.setShortcut(QKeySequence.StandardKey.Undo)
-        self.act_undo.setToolTip(tr("ed.undo") + " (Ctrl+Z)")
+        self.act_undo.setToolTip(tr("ed.undo") + shortcut_text(" (Ctrl+Z)"))
         self.act_undo.triggered.connect(self.undo)
         self.act_orig = QAction(tr("ed.original"), self)
         self.act_orig.triggered.connect(self.reset_original)
@@ -84,11 +84,11 @@ class EditorWindow(QMainWindow):
         tb.addWidget(spacer)
         self.act_fit = QAction(tr("ed.fit"), self)
         self.act_fit.setShortcut(QKeySequence("Ctrl+0"))
-        self.act_fit.setToolTip(tr("ed.fit") + " (Ctrl+0)")
+        self.act_fit.setToolTip(tr("ed.fit") + shortcut_text(" (Ctrl+0)"))
         self.act_fit.triggered.connect(self.canvas.fit_width)
         act_100 = QAction("100%", self)
         act_100.setShortcut(QKeySequence("Ctrl+1"))
-        act_100.setToolTip("100% (Ctrl+1)")
+        act_100.setToolTip(shortcut_text("100% (Ctrl+1)"))
         act_100.triggered.connect(lambda: self.canvas.set_zoom(1.0))
         tb.addAction(self.act_fit)
         tb.addAction(act_100)

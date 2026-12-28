@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 import logging
-import os
 from datetime import datetime
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 
 from .. import APP_NAME, __version__
@@ -56,8 +56,5 @@ def save_with_ui(parent: QWidget | None, img: np.ndarray, path: Path, fmt: str,
     QApplication.restoreOverrideCursor()
     log.info("saved %s", paths)
     if settings.open_folder_after_save and paths:
-        try:
-            os.startfile(paths[0].parent)  # noqa: S606 - opening Explorer on purpose
-        except OSError:
-            pass
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(paths[0].parent)))
     return paths

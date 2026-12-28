@@ -11,7 +11,7 @@ import numpy as np
 
 from . import stitcher
 from .grabber import Grabber
-from .win32utils import Rect, WHEEL_DELTA, get_cursor_pos, send_wheel, set_cursor_pos
+from .native import OVERLAY_SCROLLBARS, Rect, WHEEL_DELTA, get_cursor_pos, send_wheel, set_cursor_pos
 
 log = logging.getLogger(__name__)
 
@@ -125,6 +125,11 @@ class CaptureEngine:
         return wait_stable(grab, self.region, self.opt.frame_delay_ms, self.opt.settle_timeout_ms,
                            ref if self.opt.fast else None)
 
+    @staticmethod
+    def _unchanged(a: np.ndarray, b: np.ndarray) -> bool:
+        # Overlay scrollbars fade in and out without anything having scrolled.
+        return not _content_moved(a, b) if OVERLAY_SCROLLBARS else stitcher.nearly_identical(a, b)
+
     def _scroll_to_top(self, grab: Grabber) -> None:
         prev = grab.grab(self.region)
         unchanged = 0
@@ -136,7 +141,7 @@ class CaptureEngine:
                 self._wheel(-3)
                 time.sleep(0.01)
             cur = self._stable(grab, ref=prev)
-            if stitcher.nearly_identical(prev, cur):
+            if self._unchanged(prev, cur):
                 unchanged += 1
                 if unchanged >= 2:
                     return
@@ -184,9 +189,9 @@ class CaptureEngine:
 
                 self._wheel(notches)
                 cur = self._stable(grab, ref=frames[-1])
-                if stitcher.nearly_identical(cur, frames[-1]):
+                if self._unchanged(cur, frames[-1]):
                     same += 1
-                    if same >= 2:      # nothing moved twice in a row -> bottom reached
+                    if same >= (3 if OVERLAY_SCROLLBARS else 2):      # nothing moved twice in a row -> bottom reached
                         break
                     continue
                 same = 0

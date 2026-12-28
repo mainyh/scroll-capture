@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "scrollcapture"
 dynamic = ["version"]
-description = "Capture any scrollable Windows app (browser, Outlook, ...) into one long PNG/JPG."
+description = "Capture any scrollable Windows or macOS app (browser, Outlook, ...) into one long PNG/JPG."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"
@@ -13,6 +13,7 @@ authors = [{ name = "김용훈 (mainyh)" }]
 classifiers = [
   "License :: OSI Approved :: MIT License",
   "Operating System :: Microsoft :: Windows",
+  "Operating System :: MacOS :: MacOS X",
   "Programming Language :: Python :: 3",
   "Environment :: Win32 (MS Windows)",
   "Topic :: Multimedia :: Graphics :: Capture :: Screen Capture",
@@ -22,6 +23,8 @@ dependencies = [
   "mss>=9",
   "numpy>=1.26",
   "Pillow>=10",
+  "pyobjc-framework-ApplicationServices>=10; sys_platform == 'darwin'",
+  "pyobjc-framework-Quartz>=10; sys_platform == 'darwin'",
 ]
 
 [project.optional-dependencies]

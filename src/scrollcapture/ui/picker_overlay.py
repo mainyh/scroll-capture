@@ -9,8 +9,8 @@ from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QScreen
 from PySide6.QtWidgets import QWidget
 
-from ..core.win32utils import (MonitorInfo, Rect, WindowInfo, enum_top_windows, get_cursor_pos,
-                               monitors, process_path, raw_window_rect, set_window_rect)
+from ..core.native import (MonitorInfo, Rect, WindowInfo, enum_top_windows, get_cursor_pos,
+                               monitors, process_path, own_window_rect, set_own_window_rect)
 from ..i18n import tr
 from .screens import match_screen
 
@@ -45,6 +45,7 @@ class _Overlay(QWidget):
         self._native: Rect | None = None
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
         self.setMouseTracking(True)
         self.setCursor(Qt.CursorShape.CrossCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -58,9 +59,9 @@ class _Overlay(QWidget):
         """Force the window to cover the monitor's physical rectangle exactly."""
         hwnd = int(self.winId())
         for _ in range(3):
-            if raw_window_rect(hwnd) == self.phys:
+            if own_window_rect(hwnd) == self.phys:
                 break
-            set_window_rect(hwnd, self.phys)
+            set_own_window_rect(hwnd, self.phys)
         self._native = None
         self.update()
 
@@ -80,7 +81,7 @@ class _Overlay(QWidget):
 
     def _to_local(self, r: Rect) -> QRectF:
         if self._native is None:
-            self._native = raw_window_rect(int(self.winId()))
+            self._native = own_window_rect(int(self.winId()))
         n = self._native
         sx = n.width / max(1, self.width())
         sy = n.height / max(1, self.height())
@@ -105,7 +106,7 @@ class _Overlay(QWidget):
         elif s.hover is not None:
             hole = self._to_local(s.hover.rect)
             title = s.hover.title or s.hover.class_name
-            exe = os.path.basename(s.hover.exe_path) if s.hover.exe_path else ""
+            exe = s.hover.exe_name
             label = f"{title} · {exe}" if exe else title
 
         path = QPainterPath()

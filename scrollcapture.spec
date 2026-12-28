@@ -1,12 +1,14 @@
 # -*- mode: python ; coding: utf-8 -*-
-# PyInstaller spec: builds dist/ScrollCapture.exe (one file, windowed).
+# PyInstaller spec: builds dist/ScrollCapture.exe (one file, windowed) on Windows
+# and dist/ScrollCapture.app on macOS.
 #   pyinstaller scrollcapture.spec
 import re
+import sys
 from pathlib import Path
 
 ROOT = Path(SPECPATH)
 SRC = ROOT / "src"
-version = re.search(r'__version__\s*=\s*"([^"]+)"', (SRC / "scrollcapture" / "__init__.py").read_text()).group(1)
+version = re.search(r'__version__\s*=\s*"([^"]+)"', (SRC / "scrollcapture" / "__init__.py").read_text(encoding="utf-8")).group(1)
 nums = [int(x) for x in re.findall(r"\d+", version)[:3]] + [0]
 while len(nums) < 4:
     nums.insert(-1, 0)
@@ -50,15 +52,34 @@ a = Analysis(
     noarchive=False,
 )
 pyz = PYZ(a.pure)
-exe = EXE(
-    pyz,
-    a.scripts,
-    a.binaries,
-    a.datas,
-    [],
-    name="ScrollCapture",
-    console=False,
-    upx=False,                    # UPX tends to trigger antivirus false positives
-    icon=str(SRC / "scrollcapture" / "resources" / "icon.ico"),
-    version=str(version_file),
-)
+if sys.platform == "darwin":
+    # dist/ScrollCapture.app (ad-hoc signed)
+    exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="ScrollCapture", console=False, upx=False)
+    coll = COLLECT(exe, a.binaries, a.datas, upx=False, name="ScrollCapture")
+    app = BUNDLE(
+        coll,
+        name="ScrollCapture.app",
+        icon=str(SRC / "scrollcapture" / "resources" / "icon.icns"),
+        bundle_identifier="io.github.mainyh.scrollcapture",
+        version=version,
+        info_plist={
+            "NSHighResolutionCapable": True,
+            "NSRequiresAquaSystemAppearance": False,
+            "LSMinimumSystemVersion": "13.0",
+            "LSApplicationCategoryType": "public.app-category.utilities",
+            "NSHumanReadableCopyright": "Copyright (c) 2026 김용훈 (mainyh). MIT License.",
+        },
+    )
+else:
+    exe = EXE(
+        pyz,
+        a.scripts,
+        a.binaries,
+        a.datas,
+        [],
+        name="ScrollCapture",
+        console=False,
+        upx=False,                    # UPX tends to trigger antivirus false positives
+        icon=str(SRC / "scrollcapture" / "resources" / "icon.ico"),
+        version=str(version_file),
+    )

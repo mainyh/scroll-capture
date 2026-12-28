@@ -1,6 +1,8 @@
 """Minimal two-language (Korean / English) string table."""
 from __future__ import annotations
 
+import sys
+
 _lang = "en"
 
 # key: (Korean, English)
@@ -84,6 +86,14 @@ STRINGS: dict[str, tuple[str, str]] = {
     "err.capture_failed": ("캡쳐 중 오류가 발생했습니다:\n{err}", "Capture failed:\n{err}"),
     "err.unexpected": ("예기치 않은 오류가 발생했습니다:\n{err}\n\n로그: {log}",
                        "An unexpected error occurred:\n{err}\n\nLog: {log}"),
+    "perm.screen": ("화면 기록 권한이 필요합니다.\n\n시스템 설정 > 개인정보 보호 및 보안 > 화면 및 시스템 오디오 녹음에서 "
+                    "ScrollCapture를 켠 뒤 앱을 다시 실행하세요.",
+                    "Screen recording permission is required.\n\nTurn on ScrollCapture in System Settings > Privacy & "
+                    "Security > Screen & System Audio Recording, then restart the app."),
+    "perm.input": ("손쉬운 사용 권한이 필요합니다.\n\n시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용에서 "
+                   "ScrollCapture를 켠 뒤 다시 시도하세요. 창을 스크롤하는 데 사용됩니다.",
+                   "Accessibility permission is required.\n\nTurn on ScrollCapture in System Settings > Privacy & "
+                   "Security > Accessibility, then try again. It is used to scroll the window."),
     "warn.max_height": ("최대 높이에 도달해 캡쳐를 중지했습니다.", "Capture stopped: maximum height reached."),
     "warn.already_running": ("ScrollCapture가 이미 실행 중입니다.", "ScrollCapture is already running."),
     # settings
@@ -145,9 +155,16 @@ def language() -> str:
     return _lang
 
 
+def shortcut_text(text: str) -> str:
+    """Show shortcuts the way the platform writes them (Qt's Ctrl is Command on macOS)."""
+    if sys.platform != "darwin":
+        return text
+    return text.replace("Ctrl+Shift+", "⇧⌘").replace("Ctrl+", "⌘")
+
+
 def tr(key: str, /, **kw) -> str:
     pair = STRINGS.get(key)
     if pair is None:
         return key
     text = pair[0] if _lang == "ko" else pair[1]
-    return text.format(**kw) if kw else text
+    return shortcut_text(text.format(**kw) if kw else text)

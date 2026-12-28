@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import sys
 import traceback
 from logging.handlers import RotatingFileHandler
@@ -57,6 +58,9 @@ def main() -> int:
     log_path = _setup_logging()
     log.info("%s %s starting", APP_NAME, __version__)
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
+    if sys.platform == "darwin":
+        # 1 pt is 1 px on macOS but 1.33 px on Windows; use the Windows ratio so the UI keeps its size.
+        os.environ.setdefault("QT_FONT_DPI", "96")
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(__version__)

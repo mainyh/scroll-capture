@@ -10,7 +10,8 @@ import ctypes
 import ctypes.wintypes as wt
 import os
 import time
-from dataclasses import dataclass
+
+from .geometry import MonitorInfo, Rect, WindowInfo, clip_to_monitors  # noqa: F401 - re-exported
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -113,70 +114,8 @@ WNDENUMPROC = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
 MONITORENUMPROC = ctypes.WINFUNCTYPE(wt.BOOL, wt.HMONITOR, wt.HDC, ctypes.POINTER(wt.RECT), wt.LPARAM)
 
 
-# --------------------------------------------------------------------------- data types
-@dataclass(frozen=True)
-class Rect:
-    left: int
-    top: int
-    right: int
-    bottom: int
-
-    @property
-    def width(self) -> int:
-        return self.right - self.left
-
-    @property
-    def height(self) -> int:
-        return self.bottom - self.top
-
-    @property
-    def center(self) -> tuple[int, int]:
-        return (self.left + self.right) // 2, (self.top + self.bottom) // 2
-
-    def is_empty(self) -> bool:
-        return self.width <= 0 or self.height <= 0
-
-    def contains(self, x: int, y: int) -> bool:
-        return self.left <= x < self.right and self.top <= y < self.bottom
-
-    def intersect(self, o: "Rect") -> "Rect":
-        return Rect(max(self.left, o.left), max(self.top, o.top),
-                    min(self.right, o.right), min(self.bottom, o.bottom))
-
-    def intersects(self, o: "Rect") -> bool:
-        return not self.intersect(o).is_empty()
-
-    def translated(self, dx: int, dy: int) -> "Rect":
-        return Rect(self.left + dx, self.top + dy, self.right + dx, self.bottom + dy)
-
-    @staticmethod
-    def from_points(x0: int, y0: int, x1: int, y1: int) -> "Rect":
-        return Rect(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
-
-    @staticmethod
-    def _from_win(r: wt.RECT) -> "Rect":
-        return Rect(r.left, r.top, r.right, r.bottom)
-
-
-@dataclass(frozen=True)
-class WindowInfo:
-    hwnd: int
-    title: str
-    class_name: str
-    pid: int
-    exe_path: str
-    rect: Rect
-
-    @property
-    def exe_name(self) -> str:
-        return os.path.basename(self.exe_path) if self.exe_path else ""
-
-
-@dataclass(frozen=True)
-class MonitorInfo:
-    device: str
-    rect: Rect
-    work: Rect
+def _rect(r: wt.RECT) -> Rect:
+    return Rect(r.left, r.top, r.right, r.bottom)
 
 
 # --------------------------------------------------------------------------- DPI
@@ -260,15 +199,15 @@ def window_rect(hwnd: int) -> Rect:
     r = wt.RECT()
     if dwmapi.DwmGetWindowAttribute(wt.HWND(hwnd), DWMWA_EXTENDED_FRAME_BOUNDS,
                                     ctypes.byref(r), ctypes.sizeof(r)) == 0:
-        return Rect._from_win(r)
+        return _rect(r)
     user32.GetWindowRect(wt.HWND(hwnd), ctypes.byref(r))
-    return Rect._from_win(r)
+    return _rect(r)
 
 
 def raw_window_rect(hwnd: int) -> Rect:
     r = wt.RECT()
     user32.GetWindowRect(wt.HWND(hwnd), ctypes.byref(r))
-    return Rect._from_win(r)
+    return _rect(r)
 
 
 def client_rect(hwnd: int) -> Rect:
@@ -451,30 +390,11 @@ def monitors() -> list[MonitorInfo]:
         mi = MONITORINFOEXW()
         mi.cbSize = ctypes.sizeof(MONITORINFOEXW)
         if user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
-            out.append(MonitorInfo(mi.szDevice, Rect._from_win(mi.rcMonitor), Rect._from_win(mi.rcWork)))
+            out.append(MonitorInfo(mi.szDevice, _rect(mi.rcMonitor), _rect(mi.rcWork)))
         return True
 
     user32.EnumDisplayMonitors(None, None, MONITORENUMPROC(cb), 0)
     return out
-
-
-def _area(r: Rect) -> int:
-    return max(0, r.width) * max(0, r.height)
-
-
-def clip_to_monitors(region: Rect, mons: list[MonitorInfo]) -> Rect:
-    """Keep ``region`` as is when every pixel of it is on some monitor (a window
-    spanning two monitors is captured whole). Otherwise - part of it is off-screen,
-    where the grab would be black - clip it to the monitor holding most of it.
-    """
-    if not mons:
-        return region
-    covered = sum(_area(region.intersect(m.rect)) for m in mons)   # monitors never overlap
-    if covered >= _area(region):
-        return region
-    best = max(mons, key=lambda m: _area(region.intersect(m.rect)))
-    clipped = region.intersect(best.rect)
-    return region if clipped.is_empty() else clipped
 
 
 # --------------------------------------------------------------------------- hotkeys
@@ -484,3 +404,36 @@ def register_hotkey(hwnd: int, hotkey_id: int, modifiers: int, vk: int) -> bool:
 
 def unregister_hotkey(hwnd: int, hotkey_id: int) -> None:
     user32.UnregisterHotKey(wt.HWND(hwnd), hotkey_id)
+
+
+def set_hotkey_callback(fn) -> None:
+    """Hotkeys arrive as window messages on Windows (see ``hotkey_from_message``)."""
+
+
+def hotkey_from_message(event_type, message) -> int | None:
+    """Hotkey id when a Qt native event is WM_HOTKEY, else None."""
+    if event_type in (b"windows_generic_MSG", "windows_generic_MSG"):
+        msg = wt.MSG.from_address(int(message))
+        if msg.message == WM_HOTKEY:
+            return int(msg.wParam)
+    return None
+
+
+# --------------------------------------------------------------------------- backend interface
+# Counterparts of functions that need platform-specific handling in macutils.
+OVERLAY_SCROLLBARS = False      # scrollbars do not fade in and out over the content
+own_window_rect = raw_window_rect
+set_own_window_rect = set_window_rect
+
+
+def child_rect_at(hwnd: int, x: int, y: int, min_size: int = 80) -> Rect | None:
+    child = smallest_child_at(hwnd, x, y, min_size)
+    return raw_window_rect(child) if child and child != hwnd else None
+
+
+def missing_permissions() -> list[str]:
+    return []
+
+
+def request_permission(name: str) -> None:
+    pass

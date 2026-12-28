@@ -1,10 +1,15 @@
-"""Screen pixel capture (BitBlt via mss). Works for GPU-accelerated apps too."""
+"""Screen pixel capture (BitBlt via mss). Works for GPU-accelerated apps too.
+
+On macOS the grabber comes from ``macutils`` (full Retina resolution, sRGB).
+"""
 from __future__ import annotations
+
+import sys
 
 import numpy as np
 import mss
 
-from .win32utils import Rect
+from .native import Rect
 
 _MSS = getattr(mss, "MSS", None) or mss.mss
 
@@ -33,3 +38,7 @@ class Grabber:
 
     def __exit__(self, *exc) -> None:
         self.close()
+
+
+if sys.platform == "darwin":
+    from .macutils import MacGrabber as Grabber  # noqa: F811

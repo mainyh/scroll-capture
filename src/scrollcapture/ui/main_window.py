@@ -1,7 +1,6 @@
 """Compact main window: target card, pick buttons, format/folder, start button."""
 from __future__ import annotations
 
-import ctypes.wintypes as wt
 import os
 
 from PySide6.QtCore import QFileInfo, QSize, Qt, Signal
@@ -11,7 +10,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QFileDialog, QFileIconPr
                                QPushButton, QVBoxLayout, QWidget)
 
 from .. import APP_NAME
-from ..core import win32utils as w32
+from ..core import native as w32
 from ..i18n import tr
 from ..settings import Settings
 from . import theme
@@ -190,6 +189,7 @@ class MainWindow(QMainWindow):
         self.statusBar().addWidget(self.status, 1)
         self.statusBar().setSizeGripEnabled(False)
 
+        w32.set_hotkey_callback(self.hotkeyPressed.emit)
         self._target = None
         self._refresh_icons()
         self.theme.changed.connect(self._refresh_icons)
@@ -302,11 +302,10 @@ class MainWindow(QMainWindow):
 
     def nativeEvent(self, event_type, message):
         try:
-            if event_type == b"windows_generic_MSG" or event_type == "windows_generic_MSG":
-                msg = wt.MSG.from_address(int(message))
-                if msg.message == w32.WM_HOTKEY:
-                    self.hotkeyPressed.emit(int(msg.wParam))
-                    return True, 0
+            hid = w32.hotkey_from_message(event_type, message)
+            if hid is not None:
+                self.hotkeyPressed.emit(hid)
+                return True, 0
         except Exception:
             pass
         return super().nativeEvent(event_type, message)

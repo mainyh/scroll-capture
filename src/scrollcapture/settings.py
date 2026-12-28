@@ -1,17 +1,28 @@
-"""User settings persisted as JSON in %APPDATA%\\ScrollCapture\\settings.json."""
+"""User settings persisted as JSON.
+
+Windows: %APPDATA%\\ScrollCapture, macOS: ~/Library/Application Support/ScrollCapture.
+"""
 from __future__ import annotations
 
 import json
 import logging
 import os
+import sys
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
 log = logging.getLogger(__name__)
 
+# Qt names the macOS Command key "Ctrl" and the Control key "Meta". Cmd+Shift+S is
+# "Save As" in most Mac apps, so the global default there is Control+Shift+S.
+DEFAULT_HOTKEY = "Meta+Shift+S" if sys.platform == "darwin" else "Ctrl+Shift+S"
+
 
 def app_data_dir() -> Path:
-    base = os.environ.get("APPDATA") or str(Path.home())
+    if sys.platform == "darwin":
+        base = str(Path.home() / "Library" / "Application Support")
+    else:
+        base = os.environ.get("APPDATA") or str(Path.home())
     d = Path(base) / "ScrollCapture"
     d.mkdir(parents=True, exist_ok=True)
     return d
@@ -45,7 +56,7 @@ class Settings:
     fast_capture: bool = False
     max_height: int = 30000
     remove_sticky: bool = True
-    hotkey: str = "Ctrl+Shift+S"
+    hotkey: str = DEFAULT_HOTKEY
 
     @property
     def path(self) -> Path:
