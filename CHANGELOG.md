@@ -11,7 +11,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/) and the proje
   the right edge (for example a right-aligned column of numbers).
 - macOS: the top 28 points of full-screen and borderless windows were left out of the capture.
 - macOS: the app could fail to start on macOS 13.0-13.2 because it bundled a numpy built for macOS 14.
-  The build now checks that every bundled binary supports macOS 13.
+  Other bundled libraries (PySide6, X11) were also built for macOS 14 or 15; they are replaced or removed, and the
+  build now checks that every bundled binary supports macOS 13. Not tested on a real macOS 13 or 14 system.
 - macOS: the Accessibility request now shows the system prompt, and the message explains how to add the app
   when it is missing from the list.
 

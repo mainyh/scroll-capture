@@ -48,6 +48,7 @@ a = Analysis(
         "tkinter", "unittest", "pydoc", "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtWebEngineCore",
         "PySide6.QtMultimedia", "PySide6.Qt3DCore", "PySide6.QtCharts", "PySide6.QtPdf",
         "PySide6.QtSql", "PySide6.QtTest", "PySide6.QtOpenGL",
+        "mss.linux",                  # would pull Homebrew's X11 libraries into the macOS app
     ],
     noarchive=False,
 )

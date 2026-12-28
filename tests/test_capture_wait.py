@@ -107,25 +107,41 @@ def test_default_capture_never_returns_before_the_frame_delay(monkeypatch):
 
 class FakeOverlayApp(FakeApp):
     """macOS-like: a translucent thumb over the content that fades out after a while."""
+    fade_s = 0.3
+    flash_at_end = False        # show the thumb on every wheel event, moved or not
+    ticker = False              # something at the right edge that never stops changing
+    on_wheel = None
+
+    def wheel(self, delta):
+        super().wheel(delta)
+        if self.flash_at_end:
+            self.changed = self.now
+        if self.on_wheel:
+            self.on_wheel(self)
 
     def grab(self, _rect):
         f = self.page[self.pos:self.pos + self.view_h].copy()
-        alpha = 0.5 * float(np.clip((self.now - self.changed - 0.6) / -0.3 + 1, 0, 1))
+        alpha = 0.5 * float(np.clip((self.now - self.changed - 0.6) / -self.fade_s + 1, 0, 1))
         top = int(self.pos / self.page.shape[0] * self.view_h)
         bar = f[top:top + 100, -18:-4]
         bar[:] = (bar * (1 - alpha)).astype(np.uint8)
+        if self.ticker:
+            f[200:240, -40:-10] = int(self.now * 40) % 256
         return f
 
 
-def _capture_overlay(monkeypatch, page, view_h=500):
+def _capture_overlay(monkeypatch, page, view_h=500, control=None, options=None, **attrs):
     app = FakeOverlayApp(page, view_h, 0.0)
+    for name, value in attrs.items():
+        setattr(app, name, value)
     monkeypatch.setattr(capture, "time", app)
     monkeypatch.setattr(capture, "Grabber", lambda: app)
     monkeypatch.setattr(capture, "send_wheel", app.wheel)
     monkeypatch.setattr(capture, "set_cursor_pos", lambda *a: None)
     monkeypatch.setattr(capture, "get_cursor_pos", lambda: (0, 0))
     monkeypatch.setattr(capture, "OVERLAY_SCROLLBARS", True)
-    return capture.CaptureEngine(Rect(0, 0, page.shape[1], view_h), (5, 5), capture.CaptureOptions()).run()
+    return capture.CaptureEngine(Rect(0, 0, page.shape[1], view_h), (5, 5),
+                                 options or capture.CaptureOptions(), control).run()
 
 
 def test_overlay_capture_continues_when_only_the_right_edge_moves(monkeypatch):
@@ -156,6 +172,42 @@ def test_overlay_capture_does_not_repeat_the_end_when_the_thumb_fades(monkeypatc
     out = _capture_overlay(monkeypatch, page)
     assert out.reason == "end" and out.gaps == 0
     assert out.image.shape[0] == page.shape[0]
+
+
+@pytest.mark.parametrize("kind", ["white", "noise"])
+@pytest.mark.parametrize("attrs", [{"fade_s": 4.0}, {"flash_at_end": True}, {"ticker": True}])
+def test_overlay_capture_with_slow_or_restless_edge(monkeypatch, kind, attrs):
+    page = _edge_page(kind, 2513)
+    out = _capture_overlay(monkeypatch, page, **attrs)
+    assert out.reason == "end"
+    assert out.image.shape[0] == page.shape[0]
+
+
+def test_table_repeating_at_the_scroll_step_is_not_the_end(monkeypatch):
+    row = np.random.default_rng(8).integers(0, 255, (20, 600, 3), dtype=np.uint8)
+    page = np.concatenate([np.tile(row, (50, 1, 1)), _edge_page("noise", 500)])
+    out = _capture_overlay(monkeypatch, page)
+    assert out.reason == "end"
+    assert np.array_equal(out.image[-450:, :500], page[-450:, :500])
+
+
+@pytest.mark.parametrize("flag", ["stop", "cancel"])
+def test_stop_and_cancel_end_the_edge_check_at_once(monkeypatch, flag):
+    control = capture.CaptureControl()
+    wheels_after = []
+    orig = capture.CaptureEngine._idle
+
+    def idle(self, grab):
+        setattr(control, flag, True)            # the user clicks while the check is waiting
+        self_wheel = self._wheel
+        monkeypatch.setattr(capture.CaptureEngine, "_wheel", lambda s, n: wheels_after.append(n) or self_wheel(n))
+        return orig(self, grab)
+
+    monkeypatch.setattr(capture.CaptureEngine, "_idle", idle)
+    out = _capture_overlay(monkeypatch, _edge_page("white"), control=control,
+                           options=capture.CaptureOptions(start_from_top=False))
+    assert out.reason == {"stop": "stopped", "cancel": "cancelled"}[flag]
+    assert wheels_after == []
 
 
 def test_smooth_gradient_at_the_right_edge_is_not_a_fading_scrollbar(monkeypatch):

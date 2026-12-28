@@ -1,5 +1,7 @@
 # Pinned runtime + build dependencies used for release builds.
-PySide6-Essentials==6.10.1
+PySide6-Essentials==6.10.1; sys_platform != "darwin"
+# 6.10 wheels are tagged macOS 13 but contain binaries built for macOS 15
+PySide6-Essentials==6.9.3; sys_platform == "darwin"
 mss==10.2.0
 pyobjc-framework-ApplicationServices==13.1; sys_platform == "darwin"
 pyobjc-framework-Quartz==13.1; sys_platform == "darwin"
