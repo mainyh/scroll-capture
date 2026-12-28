@@ -184,6 +184,19 @@ def main(out: Path) -> None:
                 imgs.append(res.image)
             check("fast result equals normal result", imgs[0].shape == imgs[1].shape
                   and (np.abs(imgs[0].astype(int) - imgs[1]) > 40).mean() < 0.001, [i.shape for i in imgs])
+            # --- full screen: no title bar, nothing may be cut off at the top
+            import ApplicationServices as AX
+            AX.AXUIElementSetAttributeValue(native._ax_window(win.hwnd), "AXFullScreen", True)
+            spin(4)
+            full = native.window_rect(win.hwnd)
+            check("window is full screen", full.width == native.monitors()[0].rect.width, full)
+            shot("8_fullscreen")
+            check("full-screen window has no title bar", native.client_rect(win.hwnd) == full,
+                  native.client_rect(win.hwnd))
+            anchor = full.center
+            ax, region = native.child_rect_at(win.hwnd, *anchor), detect_scroll_region(win.hwnd, anchor)
+            check("full-screen region starts at the top of the document", ax is not None and region.top == ax.top,
+                  (ax, region))
         shot("4_end")
         subprocess.run(["pkill", "-x", "TextEdit"], check=False)
 

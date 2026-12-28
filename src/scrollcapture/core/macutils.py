@@ -111,7 +111,17 @@ raw_window_rect = window_rect
 
 def client_rect(hwnd: int) -> Rect:
     r = window_rect(hwnd)
-    return Rect(r.left, min(r.top + TITLE_BAR, r.bottom), r.right, r.bottom)
+    return Rect(r.left, min(r.top + _title_bar_height(hwnd, r), r.bottom), r.right, r.bottom)
+
+
+def _title_bar_height(hwnd: int, rect: Rect) -> int:
+    """0 for full-screen and borderless windows, whose content starts at the very top."""
+    w = _ax_window(hwnd)
+    if w is None:
+        return 0 if any(rect.intersect(m.rect) == m.rect for m in monitors()) else TITLE_BAR
+    if _ax_get(w, "AXFullScreen") or _ax_get(w, "AXCloseButton") is None:
+        return 0
+    return TITLE_BAR
 
 
 def is_process_elevated(_pid: int) -> bool | None:
@@ -148,6 +158,19 @@ def _ax_app(hwnd: int):
     return app
 
 
+def _ax_window(hwnd: int):
+    """Accessibility element of a window, matched by its frame (None if unknown)."""
+    app = _ax_app(hwnd)
+    if app is None:
+        return None
+    rect = window_rect(hwnd)
+    for w in _ax_get(app, "AXWindows") or []:
+        r = _ax_rect(w)
+        if r and abs(r.left - rect.left) <= 2 and abs(r.top - rect.top) <= 2 and abs(r.width - rect.width) <= 2:
+            return w
+    return None
+
+
 def child_rect_at(hwnd: int, x: int, y: int, min_size: int = 80) -> Rect | None:
     """Rect of the innermost scrollable element at a screen point (None if unknown)."""
     app = _ax_app(hwnd)
@@ -176,14 +199,13 @@ def activate_window(hwnd: int) -> bool:
     e = _entry(hwnd)
     if e is None:
         return False
-    pid, rect = int(e[Quartz.kCGWindowOwnerPID]), _cg_rect(e[Quartz.kCGWindowBounds])
+    pid = int(e[Quartz.kCGWindowOwnerPID])
+    w = _ax_window(hwnd)
+    if w is not None:
+        AX.AXUIElementPerformAction(w, "AXRaise")
     app = _ax_app(hwnd)
-    for w in _ax_get(app, "AXWindows") or []:
-        r = _ax_rect(w)
-        if r and abs(r.left - rect.left) <= 2 and abs(r.top - rect.top) <= 2 and abs(r.width - rect.width) <= 2:
-            AX.AXUIElementPerformAction(w, "AXRaise")
-            break
-    AX.AXUIElementSetAttributeValue(app, "AXFrontmost", True)
+    if app is not None:
+        AX.AXUIElementSetAttributeValue(app, "AXFrontmost", True)
     running = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
     if running is not None:
         running.activateWithOptions_(AppKit.NSApplicationActivateIgnoringOtherApps)
@@ -332,7 +354,8 @@ def request_permission(name: str) -> None:
         Quartz.CGRequestScreenCaptureAccess()
         page = "Privacy_ScreenCapture"
     else:
-        AX.AXIsProcessTrustedWithOptions({AX.kAXTrustedCheckOptionPrompt: False})
+        # True shows the system's own request
+        AX.AXIsProcessTrustedWithOptions({AX.kAXTrustedCheckOptionPrompt: True})
         page = "Privacy_Accessibility"
     url = AppKit.NSURL.URLWithString_(_SETTINGS_URL + page)
     AppKit.NSWorkspace.sharedWorkspace().openURL_(url)

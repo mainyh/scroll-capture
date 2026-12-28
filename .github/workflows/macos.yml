@@ -32,6 +32,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install -e .
+      # pip picks the numpy wheel for the runner's own macOS (14+, needs a newer Accelerate).
+      # Take the one that also runs on macOS 13, the oldest version we support.
+      - name: numpy for macOS 13
+        run: |
+          pip download --no-deps --only-binary=:all: --platform macosx_13_0_${{ matrix.arch }} \
+            -d "$RUNNER_TEMP/wheels" "$(grep '^numpy==' requirements.txt)"
+          pip install --force-reinstall --no-deps "$RUNNER_TEMP"/wheels/numpy-*.whl
       - name: Unit tests
         run: pytest -q
       - name: End-to-end test on the desktop
@@ -41,6 +48,9 @@ jobs:
       - name: Build app
         if: ${{ !cancelled() }}
         run: pyinstaller --noconfirm --clean --log-level WARN scrollcapture.spec
+      - name: Check minimum macOS version of the bundled binaries
+        if: ${{ !cancelled() }}
+        run: python tools/check_macos_min.py dist/ScrollCapture.app
       - name: Launch check
         if: ${{ !cancelled() }}
         run: |

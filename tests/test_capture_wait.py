@@ -105,6 +105,63 @@ def test_default_capture_never_returns_before_the_frame_delay(monkeypatch):
         assert (app.now - t >= 0.25) is not fast
 
 
+class FakeOverlayApp(FakeApp):
+    """macOS-like: a translucent thumb over the content that fades out after a while."""
+
+    def grab(self, _rect):
+        f = self.page[self.pos:self.pos + self.view_h].copy()
+        alpha = 0.5 * float(np.clip((self.now - self.changed - 0.6) / -0.3 + 1, 0, 1))
+        top = int(self.pos / self.page.shape[0] * self.view_h)
+        bar = f[top:top + 100, -18:-4]
+        bar[:] = (bar * (1 - alpha)).astype(np.uint8)
+        return f
+
+
+def _capture_overlay(monkeypatch, page, view_h=500):
+    app = FakeOverlayApp(page, view_h, 0.0)
+    monkeypatch.setattr(capture, "time", app)
+    monkeypatch.setattr(capture, "Grabber", lambda: app)
+    monkeypatch.setattr(capture, "send_wheel", app.wheel)
+    monkeypatch.setattr(capture, "set_cursor_pos", lambda *a: None)
+    monkeypatch.setattr(capture, "get_cursor_pos", lambda: (0, 0))
+    monkeypatch.setattr(capture, "OVERLAY_SCROLLBARS", True)
+    return capture.CaptureEngine(Rect(0, 0, page.shape[1], view_h), (5, 5), capture.CaptureOptions()).run()
+
+
+def test_overlay_capture_continues_when_only_the_right_edge_moves(monkeypatch):
+    page = np.random.default_rng(1).integers(0, 255, (4000, 1600, 3), dtype=np.uint8)
+    page[1000:2500, :1560] = 255            # three screens with content only at the right edge
+    out = _capture_overlay(monkeypatch, page)
+    assert out.reason == "end" and out.gaps == 0
+    assert out.image.shape[0] == page.shape[0]
+    assert np.array_equal(out.image[:, :1560], page[:, :1560])
+
+
+@pytest.mark.parametrize("texture", [False, True])
+def test_overlay_capture_ends_once_despite_the_fading_thumb(monkeypatch, texture):
+    rng = np.random.default_rng(3)
+    page = rng.integers(0, 255, (2500, 600, 3), dtype=np.uint8)
+    if not texture:
+        page[:, -60:] = 255
+    out = _capture_overlay(monkeypatch, page)
+    assert out.reason == "end" and out.gaps == 0
+    assert out.image.shape[0] == page.shape[0]
+
+
+def test_right_edge_text_scrolling_is_not_a_fading_scrollbar():
+    rng = np.random.default_rng(4)
+    page = np.full((900, 800, 3), 255, np.uint8)
+    for y in range(0, 880, 22):             # lines of right-aligned digits
+        page[y:y + 12, -34:-6] = rng.choice([0, 255], (12, 28, 1))
+    for dy in (7, 22, 30, 80, 300):
+        assert not capture._only_scrollbar_faded(page[:600], page[dy:dy + 600])
+    solid = np.full((600, 800, 3), 255, np.uint8)
+    moved = solid.copy()
+    solid[100:300, -18:-4] = 120
+    moved[140:340, -18:-4] = 120            # the thumb itself moved: the page did scroll
+    assert not capture._only_scrollbar_faded(solid, moved)
+
+
 def _mon(l, t, r, b):
     return MonitorInfo("m", Rect(l, t, r, b), Rect(l, t, r, b))
 

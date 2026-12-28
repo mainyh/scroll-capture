@@ -53,12 +53,49 @@ POLL_S = 0.03            # screen polling interval while waiting for the view to
 EARLY_STABLE_S = 0.09    # unchanged this long after moving -> accept before the full delay
 
 
+EDGE_PX = 48             # right edge where a scrollbar can be
+THUMB_PX = 36            # widest overlay scrollbar thumb (12 pt at 2 px per pt, plus margin)
+
+
 def _content_moved(a: np.ndarray, b: np.ndarray) -> bool:
     """Whether the page itself changed, ignoring the right edge: a scrollbar thumb
     can move well before the content is repainted."""
     w = a.shape[1]
-    keep = w - min(48, w // 4)
+    keep = w - min(EDGE_PX, w // 4)
     return not stitcher.nearly_identical(a[:, :keep], b[:, :keep])
+
+
+def _only_scrollbar_faded(a: np.ndarray, b: np.ndarray) -> bool:
+    """Whether the frames differ just by an overlay scrollbar fading in or out in place.
+
+    The thumb is one translucent gray bar at the right edge, so every pixel under it
+    changes by the same linear blend. Scrolled content does not: some of its pixels get
+    lighter while others get darker, or it changes in several separate pieces. A thumb
+    that moved also counts as a difference, because then the page did scroll.
+    """
+    if a.shape != b.shape or _content_moved(a, b):
+        return False
+    edge = min(EDGE_PX, a.shape[1] // 4)
+    if edge == 0:
+        return False
+    sa, sb = a[:, -edge:].astype(np.float32), b[:, -edge:].astype(np.float32)
+    diff = (np.abs(sa - sb) > 4).any(axis=2)
+    if not diff.any():
+        return True
+    rows, cols = np.flatnonzero(diff.any(axis=1)), np.flatnonzero(diff.any(axis=0))
+    y0, y1, x0, x1 = rows[0], rows[-1] + 1, cols[0], cols[-1] + 1
+    if x1 - x0 > THUMB_PX or y1 - y0 < x1 - x0 or diff[y0:y1, x0:x1].mean() < 0.8:
+        return False
+    va, vb = sa[y0:y1, x0:x1][diff[y0:y1, x0:x1]].ravel(), sb[y0:y1, x0:x1][diff[y0:y1, x0:x1]].ravel()
+    # Median-based levels: the antialiased rim of the thumb must not spoil the fit.
+    if np.percentile(va, 90) - np.percentile(va, 10) <= 10:
+        gain = 1.0
+    else:
+        gain = float(np.polyfit(va, vb, 1)[0])
+        if not 0.15 <= gain <= 7:
+            return False
+    rest = vb - gain * va
+    return float((np.abs(rest - np.median(rest)) <= 12 * max(1.0, gain)).mean()) >= 0.8
 
 
 def wait_stable(grab: Grabber, rect: Rect, delay_ms: int, settle_ms: int,
@@ -128,7 +165,7 @@ class CaptureEngine:
     @staticmethod
     def _unchanged(a: np.ndarray, b: np.ndarray) -> bool:
         # Overlay scrollbars fade in and out without anything having scrolled.
-        return not _content_moved(a, b) if OVERLAY_SCROLLBARS else stitcher.nearly_identical(a, b)
+        return stitcher.nearly_identical(a, b) or (OVERLAY_SCROLLBARS and _only_scrollbar_faded(a, b))
 
     def _scroll_to_top(self, grab: Grabber) -> None:
         prev = grab.grab(self.region)

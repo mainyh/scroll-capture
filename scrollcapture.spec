@@ -65,7 +65,7 @@ if sys.platform == "darwin":
         info_plist={
             "NSHighResolutionCapable": True,
             "NSRequiresAquaSystemAppearance": False,
-            "LSMinimumSystemVersion": "13.0",
+            "LSMinimumSystemVersion": "13.0",     # checked by tools/check_macos_min.py
             "LSApplicationCategoryType": "public.app-category.utilities",
             "NSHumanReadableCopyright": "Copyright (c) 2026 김용훈 (mainyh). MIT License.",
         },
