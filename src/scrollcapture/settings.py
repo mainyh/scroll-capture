@@ -42,6 +42,7 @@ class Settings:
     start_from_top: bool = True
     scroll_notches: int = 0           # 0 = auto
     frame_delay_ms: int = 250
+    fast_capture: bool = False
     max_height: int = 30000
     remove_sticky: bool = True
     hotkey: str = "Ctrl+Shift+S"

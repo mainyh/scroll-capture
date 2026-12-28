@@ -1,0 +1,122 @@
+import time
+
+import numpy as np
+import pytest
+
+from scrollcapture.core import capture
+from scrollcapture.core.win32utils import MonitorInfo, Rect, clip_to_monitors
+
+
+class FakeGrab:
+    """Returns ``before`` until ``switch_s`` has passed, then ``after``."""
+
+    def __init__(self, before, after, switch_s):
+        self.before, self.after = before, after
+        self.t0 = time.monotonic()
+        self.switch_s = switch_s
+
+    def grab(self, rect):
+        return self.after if time.monotonic() - self.t0 >= self.switch_s else self.before
+
+
+def _frames():
+    a = np.zeros((50, 60, 3), np.uint8)
+    b = a.copy()
+    b[10:40] = 200
+    return a, b
+
+
+def test_wait_returns_early_once_view_settles():
+    a, b = _frames()
+    g = FakeGrab(a, b, 0.05)
+    t = time.monotonic()
+    out = capture.wait_stable(g, Rect(0, 0, 60, 50), delay_ms=1500, settle_ms=1000, ref=a)
+    assert np.array_equal(out, b)
+    assert time.monotonic() - t < 0.8
+
+
+def test_wait_without_movement_keeps_full_delay():
+    a, _ = _frames()
+    g = FakeGrab(a, a, 0)
+    t = time.monotonic()
+    out = capture.wait_stable(g, Rect(0, 0, 60, 50), delay_ms=400, settle_ms=200, ref=a)
+    assert np.array_equal(out, a)
+    assert time.monotonic() - t >= 0.4
+
+
+class FakeApp:
+    """Simulated app and clock: the scrollbar moves at once, the content is repainted late."""
+
+    def __init__(self, page, view_h, paint_s):
+        self.page, self.view_h, self.paint_s = page, view_h, paint_s
+        self.now = 0.0
+        self.pos = self.old = 0
+        self.changed = -10.0
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, s):
+        self.now += s
+
+    def wheel(self, delta):
+        new = max(0, min(self.page.shape[0] - self.view_h, self.pos - delta))
+        if new != self.pos:
+            self.old, self.pos, self.changed = self.pos, new, self.now
+
+    def grab(self, _rect):
+        top = self.pos if self.now - self.changed >= self.paint_s else self.old
+        f = self.page[top:top + self.view_h].copy()
+        f[:, -16:] = 240
+        thumb = int(self.pos / self.page.shape[0] * self.view_h)
+        f[thumb:thumb + 60, -14:-2] = 120
+        return f
+
+    def close(self):
+        pass
+
+
+@pytest.mark.parametrize("fast", [False, True])
+@pytest.mark.parametrize("paint_s", [0.0, 0.1, 0.2, 0.24])
+def test_capture_is_exact_when_content_paints_after_scrollbar(monkeypatch, fast, paint_s):
+    page = np.random.default_rng(5).integers(0, 255, (2500, 600, 3), dtype=np.uint8)
+    app = FakeApp(page, 500, paint_s)
+    monkeypatch.setattr(capture, "time", app)
+    monkeypatch.setattr(capture, "Grabber", lambda: app)
+    monkeypatch.setattr(capture, "send_wheel", app.wheel)
+    monkeypatch.setattr(capture, "set_cursor_pos", lambda *a: None)
+    monkeypatch.setattr(capture, "get_cursor_pos", lambda: (0, 0))
+    out = capture.CaptureEngine(Rect(0, 0, 600, 500), (300, 250),
+                                capture.CaptureOptions(fast=fast)).run()
+    assert out.gaps == 0 and out.reason == "end"
+    assert out.image.shape[0] == page.shape[0]
+    assert np.array_equal(out.image[:, :560], page[:, :560])
+
+
+def test_default_capture_never_returns_before_the_frame_delay(monkeypatch):
+    app = FakeApp(np.random.default_rng(5).integers(0, 255, (2500, 600, 3), dtype=np.uint8), 500, 0.0)
+    monkeypatch.setattr(capture, "time", app)
+    rect = Rect(0, 0, 600, 500)
+    for fast in (False, True):
+        eng = capture.CaptureEngine(rect, (0, 0), capture.CaptureOptions(fast=fast))
+        ref, t = app.grab(rect), app.now
+        app.wheel(-120)
+        eng._stable(app, ref=ref)
+        assert (app.now - t >= 0.25) is not fast
+
+
+def _mon(l, t, r, b):
+    return MonitorInfo("m", Rect(l, t, r, b), Rect(l, t, r, b))
+
+
+def test_region_spanning_two_monitors_is_kept_whole():
+    mons = [_mon(0, 0, 1920, 1080), _mon(1920, 0, 4480, 1440)]
+    r = Rect(1500, 100, 2500, 900)
+    assert clip_to_monitors(r, mons) == r
+
+
+def test_partly_offscreen_region_is_clipped_to_main_monitor():
+    mons = [_mon(0, 0, 1920, 1080), _mon(1920, 0, 4480, 1440)]
+    r = Rect(1800, 1000, 2600, 1600)        # bottom part below both monitors
+    assert clip_to_monitors(r, mons) == Rect(1920, 1000, 2600, 1440)
+

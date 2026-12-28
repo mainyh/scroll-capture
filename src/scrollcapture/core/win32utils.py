@@ -458,6 +458,25 @@ def monitors() -> list[MonitorInfo]:
     return out
 
 
+def _area(r: Rect) -> int:
+    return max(0, r.width) * max(0, r.height)
+
+
+def clip_to_monitors(region: Rect, mons: list[MonitorInfo]) -> Rect:
+    """Keep ``region`` as is when every pixel of it is on some monitor (a window
+    spanning two monitors is captured whole). Otherwise - part of it is off-screen,
+    where the grab would be black - clip it to the monitor holding most of it.
+    """
+    if not mons:
+        return region
+    covered = sum(_area(region.intersect(m.rect)) for m in mons)   # monitors never overlap
+    if covered >= _area(region):
+        return region
+    best = max(mons, key=lambda m: _area(region.intersect(m.rect)))
+    clipped = region.intersect(best.rect)
+    return region if clipped.is_empty() else clipped
+
+
 # --------------------------------------------------------------------------- hotkeys
 def register_hotkey(hwnd: int, hotkey_id: int, modifiers: int, vk: int) -> bool:
     return bool(user32.RegisterHotKey(wt.HWND(hwnd), hotkey_id, modifiers | MOD_NOREPEAT, vk))

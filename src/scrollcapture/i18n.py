@@ -109,6 +109,11 @@ STRINGS: dict[str, tuple[str, str]] = {
     "set.scroll_auto": ("자동", "Automatic"),
     "set.scroll_notches": ("휠 {n}칸", "{n} wheel notches"),
     "set.delay": ("프레임 대기 시간", "Frame delay"),
+    "set.fast": ("빠른 캡쳐", "Fast capture"),
+    "set.fast_help": ("화면이 멈춘 것으로 보이면 대기 시간이 끝나기 전에 캡쳐합니다.\n"
+                      "내용이 늦게 표시되는 앱에서는 결과가 어긋날 수 있습니다.",
+                      "Captures before the frame delay ends once the view looks settled.\n"
+                      "Results may be misaligned in apps that draw content late."),
     "set.max_height": ("최대 높이", "Maximum height"),
     "set.sticky": ("고정 헤더/푸터 제거", "Remove sticky header/footer"),
     "set.hotkey_capture": ("캡쳐 시작", "Start capture"),

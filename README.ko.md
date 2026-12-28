@@ -89,7 +89,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 | 탭 | 항목 (기본값) |
 |---|---|
 | 일반 | 언어(시스템) · 저장 폴더(`사진\ScrollCapture`) · 형식(PNG) · JPG 품질(90) · 파일명 패턴(`ScrollCapture_{title}_{datetime}`) · 바로 저장 · 저장 후 폴더 열기 · PNG에 캡쳐 정보 기록 |
-| 캡쳐 | 맨 위부터 시작(켬) · 스크롤 양(자동) · 프레임 대기(250ms) · 최대 높이(30,000px) · 고정 헤더/푸터 제거(켬) |
+| 캡쳐 | 맨 위부터 시작(켬) · 스크롤 양(자동) · 프레임 대기(250ms) · 빠른 캡쳐(끔) · 최대 높이(30,000px) · 고정 헤더/푸터 제거(켬) |
 | 단축키 | 캡쳐 시작(`Ctrl+Shift+S`) |
 
 ## 알려진 제한

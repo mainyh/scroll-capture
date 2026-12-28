@@ -112,6 +112,7 @@ class Controller(QObject):
         self._control: CaptureControl | None = None
         self._capture_after_detect = False
         self._editors: list[EditorWindow] = []
+        self._capture_point: tuple[int, int] | None = None
 
         m = self.main
         m.pickRequested.connect(lambda mode: self.pick(mode, then_capture=False))
@@ -271,20 +272,14 @@ class Controller(QObject):
         w32.activate_window(t.hwnd)
         time.sleep(0.1)
         region, anchor = t.region(), t.anchor()
-        # keep the capture on the monitor that holds most of the region
-        mons = [m.rect for m in w32.monitors()]
-        best = max(mons, key=lambda m: max(0, region.intersect(m).width) * max(0, region.intersect(m).height),
-                   default=None)
-        if best is not None:
-            clipped = region.intersect(best)
-            if not clipped.is_empty():
-                region = clipped
+        region = w32.clip_to_monitors(region, w32.monitors())
         if not region.contains(*anchor):
             anchor = region.center
         opts = CaptureOptions(start_from_top=self.s.start_from_top, frame_delay_ms=self.s.frame_delay_ms,
                               max_height=self.s.max_height, notches=self.s.scroll_notches,
-                              remove_sticky=self.s.remove_sticky)
+                              remove_sticky=self.s.remove_sticky, fast=self.s.fast_capture)
         self._control = CaptureControl()
+        self._capture_point = region.center
         engine = CaptureEngine(region, anchor, opts, self._control)
         self.hud.start(region, anchor, self.s.max_height)
         self.main.register_hotkey(HOTKEY_ESC, w32.VK_ESCAPE)
@@ -345,7 +340,7 @@ class Controller(QObject):
             return
 
         self.hud.finish()
-        ed = EditorWindow(img, title, self.s, "\n".join(notes))
+        ed = EditorWindow(img, title, self.s, "\n".join(notes), near=self._capture_point)
         ed.saved.connect(lambda paths: self.main.set_status(tr("status.saved", file=str(paths[0]))))
         ed.destroyed.connect(lambda *_: self._editors.remove(ed) if ed in self._editors else None)
         self._editors.append(ed)

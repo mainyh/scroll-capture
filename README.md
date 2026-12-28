@@ -91,7 +91,7 @@ Settings are stored in `%APPDATA%\ScrollCapture\settings.json`; a log is written
 | Group | Options (default) |
 |---|---|
 | General | Language (system) · Save folder (`Pictures\ScrollCapture`) · Format (PNG) · JPG quality (90) · File name pattern (`ScrollCapture_{title}_{datetime}`) · Save instantly · Open folder after saving · Embed capture info in PNG |
-| Capture | Start from top (on) · Scroll amount (auto) · Frame delay (250 ms) · Max height (30,000 px) · Remove sticky header/footer (on) |
+| Capture | Start from top (on) · Scroll amount (auto) · Frame delay (250 ms) · Fast capture (off) · Max height (30,000 px) · Remove sticky header/footer (on) |
 | Hotkeys | Start capture (`Ctrl+Shift+S`) |
 
 ## Known limitations

@@ -2,14 +2,15 @@
 from __future__ import annotations
 
 import os
+import time
 from dataclasses import dataclass
 
 from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QScreen
 from PySide6.QtWidgets import QWidget
 
-from ..core.win32utils import (MonitorInfo, Rect, WindowInfo, get_cursor_pos, monitors,
-                               raw_window_rect, set_window_rect, top_window_at)
+from ..core.win32utils import (MonitorInfo, Rect, WindowInfo, enum_top_windows, get_cursor_pos,
+                               monitors, process_path, raw_window_rect, set_window_rect)
 from ..i18n import tr
 from .screens import match_screen
 
@@ -18,6 +19,7 @@ AREA_COLOR = QColor("#ffcc00")
 HALO = QColor(0, 0, 0, 150)
 DIM = QColor(0, 0, 0, 110)
 DRAG_THRESHOLD = 6
+WINDOWS_TTL_S = 0.5     # window list snapshot lifetime while the picker is open
 
 
 @dataclass
@@ -201,6 +203,10 @@ class PickerSession(QObject):
         self._dragging = False
         self._last_pos: tuple[int, int] | None = None
         self._overlays: list[_Overlay] = []
+        self._windows: list[WindowInfo] = []
+        self._windows_at = 0.0
+        self._exe: dict[int, str] = {}
+        self._pid = os.getpid()
         self._timer = QTimer(self)
         self._timer.setInterval(40)
         self._timer.timeout.connect(self.poll)
@@ -220,36 +226,75 @@ class PickerSession(QObject):
         self.poll(force=True)
         self._timer.start()
 
-    def _update(self) -> None:
+    def _update(self, *rects: Rect | None) -> None:
+        """Repaint overlays touching any of ``rects`` (all overlays when none given).
+
+        Each overlay is a full-screen translucent window; repainting only the
+        monitors that changed keeps hovering smooth on multi-monitor setups.
+        """
+        areas = [r for r in rects if r is not None]
         for o in self._overlays:
-            o.update()
+            if not rects or any(o.phys.intersects(r) for r in areas):
+                o.update()
+
+    # --------------------------------------------------------------- hit testing
+    def _window_at(self, x: int, y: int, fresh: bool = False) -> WindowInfo | None:
+        """Topmost window at a physical point, from a short-lived snapshot.
+
+        Hit testing runs on every mouse move; re-enumerating all top-level windows
+        (DWM queries, process lookups) each time is wasted work, because windows
+        rarely change while the overlays cover the desktop. They still can, so pass
+        ``fresh=True`` when the result decides what gets picked.
+        """
+        now = time.monotonic()
+        if fresh or now - self._windows_at > WINDOWS_TTL_S:
+            self._windows = enum_top_windows(self._pid, resolve_exe=False)
+            self._windows_at = now
+        for w in self._windows:
+            if w.rect.contains(x, y):
+                exe = self._exe.get(w.pid)
+                if exe is None:
+                    exe = self._exe[w.pid] = process_path(w.pid)
+                return WindowInfo(w.hwnd, w.title, w.class_name, w.pid, exe, w.rect)
+        return None
 
     def poll(self, force: bool = False) -> None:
         if self._done:
             return
         pos = get_cursor_pos()
         if pos == self._last_pos and not force:
-            return
+            # still refresh the highlight now and then: windows can move under the cursor
+            if self._press_pos is not None or time.monotonic() - self._windows_at <= WINDOWS_TTL_S:
+                return
         self._last_pos = pos
         mon = next((o.phys for o in self._overlays if o.phys.contains(*pos)), None)
         if mon != self.cursor_monitor:
-            self.cursor_monitor = mon
-            self._update()
+            old_mon, self.cursor_monitor = self.cursor_monitor, mon
+            self._update(old_mon, mon)        # move the hint
         if self._press_pos is not None:
             dx, dy = pos[0] - self._press_pos[0], pos[1] - self._press_pos[1]
             if self._dragging or abs(dx) > DRAG_THRESHOLD or abs(dy) > DRAG_THRESHOLD:
+                first = not self._dragging
                 self._dragging = True
+                old = self.drag_rect
                 self.drag_rect = Rect.from_points(*self._press_pos, *pos)
-                self._update()
+                if first and self.hover is not None:
+                    self._update(old, self.drag_rect, self.hover.rect)
+                else:
+                    self._update(old, self.drag_rect)
                 return
-        w = top_window_at(*pos, exclude_pid=os.getpid())
+        self._set_hover(self._window_at(*pos))
+
+    def _set_hover(self, w: WindowInfo | None) -> None:
         if (w and self.hover and w.hwnd == self.hover.hwnd and w.rect == self.hover.rect) or (w is None and self.hover is None):
             return
+        old = self.hover.rect if self.hover else None
         self.hover = w
-        self._update()
+        self._update(old, w.rect if w else None)
 
     def press(self) -> None:
         self._press_pos = get_cursor_pos()
+        self._set_hover(self._window_at(*self._press_pos, fresh=True))
         self._press_window = self.hover
         self._dragging = False
 
@@ -259,15 +304,17 @@ class PickerSession(QObject):
         pos = get_cursor_pos()
         if self._dragging and self.drag_rect is not None:
             r = self.drag_rect
-            win = self._press_window or top_window_at(*r.center, exclude_pid=os.getpid())
+            win = self._press_window or self._window_at(*r.center, fresh=True)
             if win and r.width >= 30 and r.height >= 30:
                 self._finish(PickResult(win, r.center, r))
                 return
+            old = self.drag_rect
             self.drag_rect = None
             self._dragging = False
             self._press_pos = None
-            self._update()
+            self._update(old, self.hover.rect if self.hover else None)
             return
+        self._set_hover(self._window_at(*pos, fresh=True))
         if self.hover is not None:
             self._finish(PickResult(self.hover, pos, None))
         self._press_pos = None

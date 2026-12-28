@@ -130,3 +130,60 @@ def test_floating_button_appears_once():
     assert btn[: page.shape[0] - vh].sum() == 0
     body = res.image[: page.shape[0] - 90]
     assert np.array_equal(body, page[: page.shape[0] - 90])
+
+
+def test_vectorized_scores_match_reference_loop(monkeypatch):
+    page = make_page(height=3000, width=500, seed=7)
+    frames, _ = viewport_frames(page, 600, 230, header=40, scrollbar=12)
+    sigs = [stitcher.signature(f) for f in frames]
+    rng = np.random.default_rng(3)
+    for i in range(1, len(sigs)):
+        a, b = sigs[i - 1], sigs[i]
+        for top, bottom in ((0, 600), (40, 600), (40, 520)):
+            args = (a.hashes[top:bottom], b.hashes[top:bottom],
+                    a.band_inf[top:bottom], b.band_inf[top:bottom])
+            fast = stitcher._exact_scores(*args)
+            slow = stitcher._exact_scores_loop(*args)
+            assert np.array_equal(fast[0], slow[0]) and np.array_equal(fast[1], slow[1])
+    # random low-entropy hashes: many repeated values and partial informative masks
+    for _ in range(5):
+        ha = rng.integers(0, 4, size=(300, stitcher.BANDS)).astype(np.uint64)
+        hb = rng.integers(0, 4, size=(300, stitcher.BANDS)).astype(np.uint64)
+        ia, ib = ha > 0, hb > 0
+        monkeypatch.setattr(stitcher, "CELLS_PER_PAIR", 1)    # keep the vectorized path
+        fast = stitcher._exact_scores(ha, hb, ia, ib)
+        slow = stitcher._exact_scores_loop(ha, hb, ia, ib)
+        assert np.array_equal(fast[0], slow[0]) and np.array_equal(fast[1], slow[1])
+
+
+def test_stitch_reuses_precomputed_signatures():
+    page = make_page(height=2500)
+    frames, _ = viewport_frames(page, 700, 300)
+    sigs = [stitcher.signature(f) for f in frames]
+    res = stitcher.stitch(frames, sigs=sigs)
+    assert np.array_equal(res.image, page)
+
+
+def test_nearly_identical_bounds():
+    a = np.zeros((100, 100, 3), np.uint8)
+    b = a.copy()
+    assert stitcher.nearly_identical(a, b)
+    b[0, :5] = (1, 1, 1)        # 5 pixels (15 channel values) differ
+    assert stitcher.nearly_identical(a, b, tol=5 / 10000)
+    assert not stitcher.nearly_identical(a, b, tol=4 / 10000)
+    c = a.copy()
+    c[0, :5, 0] = 1             # 5 pixels, one channel each
+    assert stitcher.nearly_identical(a, c, tol=5 / 10000)
+    assert not stitcher.nearly_identical(a, c, tol=4 / 10000)
+
+
+def test_repeated_rows_use_the_plain_loop():
+    """Tables with many identical rows must not expand millions of hash pairs."""
+    rng = np.random.default_rng(0)
+    page = np.full((1900, 600, 3), 255, np.uint8)
+    page[:, ::50] = 0                                   # vertical grid lines on every row
+    data = rng.random(len(page)) < 0.3
+    page[data, 20:500] = rng.integers(0, 255, (int(data.sum()), 480, 3), dtype=np.uint8)
+    a, b = stitcher.signature(page[:1400]), stitcher.signature(page[400:1800])
+    assert stitcher._exact_scores(a.hashes, b.hashes, a.band_inf, b.band_inf) is None
+    assert stitcher.find_offset(a, b, 0, 1400) == 400

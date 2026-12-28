@@ -16,6 +16,7 @@ from ..i18n import tr
 from ..settings import Settings
 from . import theme
 from .image_canvas import ImageCanvas
+from .screens import center_on_screen_of
 from .saving import default_path, save_with_ui
 
 UNDO_LIMIT = 10
@@ -35,7 +36,8 @@ def _checker(a: str, b: str) -> QBrush:
 class EditorWindow(QMainWindow):
     saved = Signal(list)   # list[Path]
 
-    def __init__(self, img: np.ndarray, title: str, settings: Settings, note: str = ""):
+    def __init__(self, img: np.ndarray, title: str, settings: Settings, note: str = "",
+                 near: tuple[int, int] | None = None):
         super().__init__()
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.settings = settings
@@ -171,8 +173,12 @@ class EditorWindow(QMainWindow):
         self._apply_theme()
         self.theme.changed.connect(self._apply_theme)
         self._set_image(img, push=False)
-        scr = QGuiApplication.primaryScreen().availableGeometry()
-        self.resize(min(1120, int(scr.width() * 0.8)), min(840, int(scr.height() * 0.85)))
+        if near is not None:
+            # open on the monitor the capture came from (physical point)
+            center_on_screen_of(self, *near, max_w=1120, max_h=840)
+        else:
+            scr = QGuiApplication.primaryScreen().availableGeometry()
+            self.resize(min(1120, int(scr.width() * 0.8)), min(840, int(scr.height() * 0.85)))
         self._toggle_crop(False)
 
     def _apply_theme(self) -> None:

@@ -75,8 +75,29 @@ def screen_maps() -> list[ScreenMap]:
 
 
 def map_for_point(x: int, y: int) -> ScreenMap:
+    """Screen containing the physical point, else the nearest one (point in a gap
+    between monitors of different sizes, or on a monitor that was just unplugged)."""
     maps = screen_maps()
     for m in maps:
         if m.phys.contains(x, y):
             return m
-    return maps[0]
+
+    def dist(m: ScreenMap) -> int:
+        dx = max(m.phys.left - x, 0, x - (m.phys.right - 1))
+        dy = max(m.phys.top - y, 0, y - (m.phys.bottom - 1))
+        return dx * dx + dy * dy
+
+    return min(maps, key=dist)
+
+
+def center_on_screen_of(widget, x: int, y: int, max_w: int, max_h: int,
+                        w_frac: float = 0.8, h_frac: float = 0.85) -> None:
+    """Size ``widget`` for the monitor holding physical point (x, y) and centre it there."""
+    smap = map_for_point(x, y)
+    avail = smap.screen.availableGeometry()
+    w = min(max_w, int(avail.width() * w_frac))
+    h = min(max_h, int(avail.height() * h_frac))
+    widget.resize(w, h)
+    frame_extra = widget.frameGeometry().size() - widget.geometry().size()
+    fw, fh = w + frame_extra.width(), h + frame_extra.height()
+    widget.move(avail.x() + (avail.width() - fw) // 2, avail.y() + (avail.height() - fh) // 2)

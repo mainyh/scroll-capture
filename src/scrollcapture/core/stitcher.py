@@ -85,8 +85,22 @@ def nearly_identical(a: np.ndarray, b: np.ndarray, tol: float = 0.0005) -> bool:
     """True when at most ``tol`` of the pixels differ (ignores caret blinking etc.)."""
     if a.shape != b.shape:
         return False
-    diff = np.any(a != b, axis=2)
-    return float(diff.mean()) <= tol
+    ne = a != b
+    if a.ndim < 3:
+        return float(np.count_nonzero(ne)) <= tol * ne.size
+    pixels = a.shape[0] * a.shape[1]
+    limit = tol * pixels
+    # Cheap bounds from the number of differing channel values: a differing pixel
+    # has 1..C differing channels. Only the ambiguous middle needs the per-pixel pass.
+    channels = np.count_nonzero(ne)
+    if channels <= limit:
+        return True
+    if channels > limit * a.shape[2]:
+        return False
+    px = ne[..., 0].copy()
+    for c in range(1, a.shape[2]):
+        px |= ne[..., c]
+    return float(np.count_nonzero(px)) <= limit
 
 
 def top_same(a: FrameSig, b: FrameSig) -> int:
@@ -105,6 +119,78 @@ def sticky_bounds(a: FrameSig, b: FrameSig, height: int) -> tuple[int, int]:
     return min(top_same(a, b), cap), min(bottom_same(a, b), cap)
 
 
+# Expanding one equal-hash pair costs far more than one cell comparison in the plain
+# loop, so frames with many repeated rows (tables, striped lists) use the loop.
+CELLS_PER_PAIR = 32
+
+
+def _exact_scores(ha: np.ndarray, hb: np.ndarray, ia: np.ndarray, ib: np.ndarray
+                  ) -> tuple[np.ndarray, np.ndarray] | None:
+    """(match, cnt) for every shift ``dy`` in 1..n-MIN_OVERLAP at once (index dy-1).
+
+    ``cnt[dy]``   = informative bands in the overlap (``ib[:ov] | ia[dy:]``)
+    ``match[dy]`` = of those, bands whose hashes are equal.
+
+    Equal hashes mean equal pixels, so a matching band is informative in both
+    frames; ``match`` is therefore just the number of equal (informative) hash
+    pairs at distance ``dy``, counted with a sort instead of an O(n^2) loop.
+    Returns None, before doing the expensive part, when repeated rows make the
+    plain loop the faster choice.
+    """
+    n, bands = ha.shape
+    budget = n * n * bands // 2 // CELLS_PER_PAIR
+    groups = []
+    for k in range(bands):
+        pa = np.flatnonzero(ia[:, k])
+        yb = np.flatnonzero(ib[:, k])
+        pa_sorted = pa[np.argsort(ha[pa, k], kind="stable")]
+        keys, vals = ha[pa_sorted, k], hb[yb, k]
+        lo = np.searchsorted(keys, vals, "left")
+        counts = np.searchsorted(keys, vals, "right") - lo
+        budget -= int(counts.sum())
+        if budget < 0:
+            return None
+        groups.append((pa_sorted, yb, lo, counts))
+
+    max_dy = n - MIN_OVERLAP
+    dys = np.arange(1, max_dy + 1)
+    ov = n - dys
+    ia_f, ib_f = ia.astype(np.float64), ib.astype(np.float64)
+    cs_a = np.concatenate([np.zeros((1, bands)), np.cumsum(ia_f, axis=0)])
+    cs_b = np.concatenate([np.zeros((1, bands)), np.cumsum(ib_f, axis=0)])
+    cnt = np.zeros(max_dy)
+    match = np.zeros(max_dy + 1, np.int64)
+    for k, (pa_sorted, yb, lo, counts) in enumerate(groups):
+        # |A ∪ B| = |A| + |B| - |A ∩ B|; the intersection over all shifts is a correlation.
+        inter = np.correlate(ia_f[:, k], ib_f[:, k], "full")[n - 1 + dys]
+        cnt += cs_b[ov, k] + (cs_a[n, k] - cs_a[dys, k]) - inter
+
+        total = int(counts.sum())
+        if total == 0:
+            continue
+        # expand (y, p) pairs with equal hashes
+        rep_y = np.repeat(yb, counts)
+        starts = np.repeat(lo - np.concatenate([[0], np.cumsum(counts)[:-1]]), counts)
+        p = pa_sorted[starts + np.arange(total)]
+        d = p - rep_y
+        d = d[(d >= 1) & (d <= max_dy)]
+        match += np.bincount(d, minlength=max_dy + 1)
+    return match[1:], np.rint(cnt).astype(np.int64)
+
+
+def _exact_scores_loop(ha, hb, ia, ib) -> tuple[np.ndarray, np.ndarray]:
+    n = ha.shape[0]
+    max_dy = n - MIN_OVERLAP
+    match = np.zeros(max_dy, np.int64)
+    cnt = np.zeros(max_dy, np.int64)
+    for dy in range(1, max_dy + 1):
+        ov = n - dy
+        mask = ib[:ov] | ia[dy:]
+        cnt[dy - 1] = int(mask.sum())
+        match[dy - 1] = int(((hb[:ov] == ha[dy:]) & mask).sum())
+    return match, cnt
+
+
 def find_offset(prev: FrameSig, cur: FrameSig, top: int, bottom: int,
                 expected: int | None = None) -> int | None:
     """Vertical scroll distance (px) from ``prev`` to ``cur`` within rows [top, bottom).
@@ -117,19 +203,15 @@ def find_offset(prev: FrameSig, cur: FrameSig, top: int, bottom: int,
     ha, hb = prev.hashes[top:bottom], cur.hashes[top:bottom]
     ia, ib = prev.band_inf[top:bottom], cur.band_inf[top:bottom]
 
-    cands: list[tuple[int, float, int]] = []
-    for dy in range(1, n - MIN_OVERLAP + 1):
-        ov = n - dy
-        mask = ib[:ov] | ia[dy:]
-        cnt = int(mask.sum())
-        if cnt < MIN_INFORMATIVE:
-            continue
-        match = int(((hb[:ov] == ha[dy:]) & mask).sum())
-        score = match / cnt
-        if score >= MATCH_THRESHOLD:
-            cands.append((dy, score, cnt))
+    scores = _exact_scores(ha, hb, ia, ib)
+    match, cnt = scores if scores is not None else _exact_scores_loop(ha, hb, ia, ib)
+    ok = cnt >= MIN_INFORMATIVE
+    score = np.zeros(len(cnt))
+    score[ok] = match[ok] / cnt[ok]
+    good = np.flatnonzero(ok & (score >= MATCH_THRESHOLD))
 
-    if cands:
+    if len(good):
+        cands = [(int(i) + 1, float(score[i]), int(cnt[i])) for i in good]
         best = max(c[1] for c in cands)
         top_c = [c for c in cands if c[1] >= best - 0.02]
         if expected:
@@ -186,14 +268,21 @@ def floating_bottom_band(prev: np.ndarray, cur: np.ndarray, dy: int, top: int, b
     """
     h, w, _ = prev.shape
     m = right_margin(w)
-    a = prev[top + dy:bottom, : w - m].astype(np.int16)
-    b = cur[top:bottom - dy, : w - m].astype(np.int16)
-    if a.shape[0] < MIN_OVERLAP:
+    if bottom - dy - top < MIN_OVERLAP:
         return 0
-    moved = (np.abs(a - b).max(axis=2) > 16).sum(axis=1) > 3
-    rows_prev = top + dy + np.flatnonzero(moved)          # screen rows in ``prev``
-    rows_prev = rows_prev[rows_prev >= int(h * zone)]
-    return int(h - rows_prev.min()) if len(rows_prev) else 0
+    # Only rows inside the bottom zone matter: compare just those.
+    y0 = max(top + dy, int(h * zone))                     # first screen row in ``prev``
+    if y0 >= bottom:
+        return 0
+    a = prev[y0:bottom, : w - m].astype(np.int16)
+    b = cur[y0 - dy:bottom - dy, : w - m].astype(np.int16)
+    d = np.abs(a - b)
+    big = d[..., 0] > 16
+    for c in range(1, d.shape[2]):
+        big |= d[..., c] > 16
+    moved = np.count_nonzero(big, axis=1) > 3
+    rows = np.flatnonzero(moved)
+    return int(h - (y0 + rows[0])) if len(rows) else 0
 
 
 @dataclass
@@ -207,18 +296,24 @@ class StitchResult:
     offsets: list[int] = field(default_factory=list)
 
 
-def stitch(frames: list[np.ndarray], remove_sticky: bool = True) -> StitchResult:
+def stitch(frames: list[np.ndarray], remove_sticky: bool = True,
+           sigs: list[FrameSig] | None = None) -> StitchResult:
+    """Stitch overlapping frames. ``sigs`` (one per frame) may be passed to reuse
+    signatures already computed while capturing."""
     if not frames:
         raise ValueError("no frames")
-    uniq = [frames[0]]
-    for f in frames[1:]:
-        if not nearly_identical(f, uniq[-1]):
-            uniq.append(f)
+    if sigs is not None and len(sigs) != len(frames):
+        sigs = None
+    keep = [0]
+    for i in range(1, len(frames)):
+        if not nearly_identical(frames[i], frames[keep[-1]]):
+            keep.append(i)
+    uniq = [frames[i] for i in keep]
     if len(uniq) == 1:
         return StitchResult(image=uniq[0].copy(), frames_used=1)
 
     h, w, _ = uniq[0].shape
-    sigs = [signature(f) for f in uniq]
+    sigs = [sigs[i] for i in keep] if sigs is not None else [signature(f) for f in uniq]
     n_pairs = len(uniq) - 1
     if remove_sticky:
         # Per-pair bounds for matching (robust to one noisy pair); the median is

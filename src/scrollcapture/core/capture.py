@@ -27,6 +27,7 @@ class CaptureOptions:
     max_height: int = 30000
     notches: int = 0            # 0 = automatic
     remove_sticky: bool = True
+    fast: bool = False          # take a frame before the full delay once it looks settled
 
 
 @dataclass
@@ -48,10 +49,53 @@ class CaptureOutcome:
 ProgressFn = Callable[[int, int], None]   # (frames, height_px)
 
 
-def wait_stable(grab: Grabber, rect: Rect, delay_ms: int, settle_ms: int) -> np.ndarray:
-    """Wait ``delay_ms`` then grab until two consecutive frames match (smooth scrolling)."""
-    time.sleep(delay_ms / 1000)
-    a = grab.grab(rect)
+POLL_S = 0.03            # screen polling interval while waiting for the view to settle
+EARLY_STABLE_S = 0.09    # unchanged this long after moving -> accept before the full delay
+
+
+def _content_moved(a: np.ndarray, b: np.ndarray) -> bool:
+    """Whether the page itself changed, ignoring the right edge: a scrollbar thumb
+    can move well before the content is repainted."""
+    w = a.shape[1]
+    keep = w - min(48, w // 4)
+    return not stitcher.nearly_identical(a[:, :keep], b[:, :keep])
+
+
+def wait_stable(grab: Grabber, rect: Rect, delay_ms: int, settle_ms: int,
+                ref: np.ndarray | None = None) -> np.ndarray:
+    """Wait for the view to settle after a scroll and return a stable frame.
+
+    Without ``ref``: wait ``delay_ms``, then grab until two consecutive frames match.
+    With ``ref`` (the frame before the scroll; fast capture only): poll during the
+    delay and return as soon as the content has moved away from ``ref`` and stayed
+    unchanged for ``EARLY_STABLE_S``. If the content does not move or keeps changing,
+    the full delay applies. This can miss content that is painted in several steps,
+    so it must stay opt-in.
+    """
+    delay_s = delay_ms / 1000
+    if ref is None or delay_s <= POLL_S + EARLY_STABLE_S:
+        time.sleep(delay_s)
+        a = grab.grab(rect)
+    else:
+        delay_end = time.monotonic() + delay_s
+        time.sleep(POLL_S)
+        a = grab.grab(rect)
+        since = time.monotonic()
+        moved = _content_moved(a, ref)
+        while True:
+            now = time.monotonic()
+            if now >= delay_end:
+                break
+            time.sleep(min(POLL_S, delay_end - now))
+            b = grab.grab(rect)
+            now = time.monotonic()
+            if stitcher.nearly_identical(a, b, tol=0.0002):
+                if moved and now - since >= EARLY_STABLE_S:
+                    return b
+            else:
+                since = now
+                moved = _content_moved(b, ref)
+            a = b
     deadline = time.monotonic() + settle_ms / 1000
     while time.monotonic() < deadline:
         time.sleep(0.06)
@@ -77,8 +121,9 @@ class CaptureEngine:
         set_cursor_pos(*self.anchor)
         send_wheel(-notches * WHEEL_DELTA)
 
-    def _stable(self, grab: Grabber) -> np.ndarray:
-        return wait_stable(grab, self.region, self.opt.frame_delay_ms, self.opt.settle_timeout_ms)
+    def _stable(self, grab: Grabber, ref: np.ndarray | None = None) -> np.ndarray:
+        return wait_stable(grab, self.region, self.opt.frame_delay_ms, self.opt.settle_timeout_ms,
+                           ref if self.opt.fast else None)
 
     def _scroll_to_top(self, grab: Grabber) -> None:
         prev = grab.grab(self.region)
@@ -90,7 +135,7 @@ class CaptureEngine:
             for _ in range(8):
                 self._wheel(-3)
                 time.sleep(0.01)
-            cur = self._stable(grab)
+            cur = self._stable(grab, ref=prev)
             if stitcher.nearly_identical(prev, cur):
                 unchanged += 1
                 if unchanged >= 2:
@@ -114,6 +159,7 @@ class CaptureEngine:
             frames = [self._stable(grab)]
             h = frames[0].shape[0]
             sig_prev = stitcher.signature(frames[0])
+            sigs = [sig_prev]
             auto = opt.notches <= 0
             notches = 1 if auto else opt.notches
             px_per_notch: float | None = None
@@ -137,7 +183,7 @@ class CaptureEngine:
                     break
 
                 self._wheel(notches)
-                cur = self._stable(grab)
+                cur = self._stable(grab, ref=frames[-1])
                 if stitcher.nearly_identical(cur, frames[-1]):
                     same += 1
                     if same >= 2:      # nothing moved twice in a row -> bottom reached
@@ -154,7 +200,7 @@ class CaptureEngine:
                     # Scrolled past the overlap: go back and use a smaller step.
                     log.debug("no overlap at %d notches, backing off", notches)
                     self._wheel(-notches)
-                    self._stable(grab)
+                    self._stable(grab, ref=cur)
                     notches = max(1, notches // 2)
                     if px_per_notch:
                         px_per_notch = body / (notches + 1)
@@ -163,6 +209,7 @@ class CaptureEngine:
                     dy = last_dy if last_dy and last_dy < body else body
 
                 frames.append(cur)
+                sigs.append(sig)
                 sig_prev = sig
                 total += dy
                 last_dy = dy
@@ -173,7 +220,7 @@ class CaptureEngine:
                     notches = int(max(1, min(MAX_NOTCHES, (0.55 * body) // px_per_notch)))
                 self.on_progress(len(frames), total)
 
-            res = stitcher.stitch(frames, remove_sticky=opt.remove_sticky)
+            res = stitcher.stitch(frames, remove_sticky=opt.remove_sticky, sigs=sigs)
             img = res.image
             if img.shape[0] > opt.max_height:
                 img = np.ascontiguousarray(img[: opt.max_height])

@@ -4,6 +4,24 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- "Fast capture" setting (off by default): takes each frame as soon as the content has moved
+  and settled instead of always waiting the full frame delay. Speeds up apps that scroll
+  without animation; results may be misaligned in apps that draw content late.
+
+### Changed
+- Faster stitching: overlap search scores every shift at once instead of looping per row
+  offset, frame signatures computed while capturing are reused, and frame comparison and
+  floating-element detection do less work (stitching time roughly halved).
+- Multi-monitor: a window spanning two monitors is captured whole; the region is clipped
+  to one monitor only when part of it is off-screen.
+- Multi-monitor: the progress panel moves to another monitor when the capture region fills
+  its own monitor, and the result editor opens on the monitor the capture came from.
+- Picker: only the monitors whose highlight changed are repainted, and the window list is
+  cached briefly instead of being re-enumerated on every mouse move.
+
 ## [0.9.2] - 2026-11-11
 
 ### Changed

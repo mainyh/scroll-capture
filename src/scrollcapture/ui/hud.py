@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QProgressBar, QPushButton, QV
 from ..core.win32utils import Rect, set_exclude_from_capture
 from ..i18n import tr
 from . import icons
-from .screens import map_for_point
+from .screens import ScreenMap, map_for_point, screen_maps
 
 MARGIN = 16
 
@@ -152,27 +152,30 @@ class CaptureHud(QWidget):
 
     # ------------------------------------------------------------------ placement
     def _place(self, region: Rect, anchor: tuple[int, int]) -> None:
-        smap = map_for_point(*region.center)
-        avail = smap.screen.availableGeometry()
+        """Put the panel in a screen corner away from the capture region.
+
+        The region's own monitor is preferred; on multi-monitor setups a corner of
+        another monitor is used when the region fills its monitor (maximized
+        windows), so the panel never covers the content being captured.
+        """
+        home = map_for_point(*region.center)
+        maps = [home] + [m for m in screen_maps() if m.phys != home.phys]
         w, h = self.width(), self.sizeHint().height()
-        cands = [
-            QRect(avail.right() - w - MARGIN, avail.bottom() - h - MARGIN, w, h),
-            QRect(avail.left() + MARGIN, avail.bottom() - h - MARGIN, w, h),
-            QRect(avail.right() - w - MARGIN, avail.top() + MARGIN, w, h),
-            QRect(avail.left() + MARGIN, avail.top() + MARGIN, w, h),
-        ]
 
-        def phys(r: QRect) -> Rect:
-            x0, y0 = smap.global_to_phys(r.topLeft())
-            x1, y1 = smap.global_to_phys(r.bottomRight())
-            return Rect(x0, y0, x1 + 1, y1 + 1)
+        def corners(smap: ScreenMap) -> list[tuple[QRect, Rect]]:
+            avail = smap.screen.availableGeometry()
+            out = []
+            for c in (QRect(avail.right() - w - MARGIN, avail.bottom() - h - MARGIN, w, h),
+                      QRect(avail.left() + MARGIN, avail.bottom() - h - MARGIN, w, h),
+                      QRect(avail.right() - w - MARGIN, avail.top() + MARGIN, w, h),
+                      QRect(avail.left() + MARGIN, avail.top() + MARGIN, w, h)):
+                x0, y0 = smap.global_to_phys(c.topLeft())
+                x1, y1 = smap.global_to_phys(c.bottomRight())
+                out.append((c, Rect(x0, y0, x1 + 1, y1 + 1)))
+            return out
 
-        chosen = None
-        for c in cands:
-            pr = phys(c)
-            if not pr.intersects(region) and not pr.contains(*anchor):
-                chosen = c
-                break
+        cands = [c for m in maps for c in corners(m)]
+        chosen = next((c for c, pr in cands if not pr.intersects(region)), None)
         if chosen is None:
-            chosen = next((c for c in cands if not phys(c).contains(*anchor)), cands[0])
+            chosen = next((c for c, pr in cands[:4] if not pr.contains(*anchor)), cands[0][0])
         self.move(chosen.topLeft())
