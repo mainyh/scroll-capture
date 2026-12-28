@@ -13,6 +13,7 @@ from ..core.native import Rect, set_exclude_from_capture
 from ..i18n import tr
 from . import icons
 from .screens import ScreenMap, map_for_point, screen_maps
+from .theme import scale_pt
 
 MARGIN = 16
 
@@ -29,7 +30,7 @@ class CaptureHud(QWidget):
         # macOS hides tool windows when the target app becomes active unless told otherwise
         self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
         self.setFixedWidth(300)
-        self.setStyleSheet("""
+        self.setStyleSheet(scale_pt("""
             QLabel { color: #f2f4f7; background: transparent; }
             QLabel#muted { color: #a3acb9; }
             QLabel#hudTitle { font-weight: 600; font-size: 10.5pt; }
@@ -40,7 +41,7 @@ class CaptureHud(QWidget):
                           border-radius: 8px; padding: 6px 10px; min-height: 18px; }
             QPushButton:hover { background: #313741; }
             QPushButton:pressed { background: #3a414c; }
-        """)
+        """))
         lay = QVBoxLayout(self)
         lay.setContentsMargins(16, 14, 16, 14)
         lay.setSpacing(8)

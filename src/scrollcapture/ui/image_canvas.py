@@ -6,6 +6,8 @@ from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QCursor, QFont, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QScrollArea, QWidget
 
+from .theme import PT_SCALE
+
 ACCENT = QColor("#2f6fed")
 HANDLE = 10
 MIN_ZOOM, MAX_ZOOM = 0.02, 8.0
@@ -154,7 +156,7 @@ class ImageCanvas(QWidget):
                 p.drawRect(QRectF(c.x() - 5, c.y() - 5, 10, 10))
             txt = f"{self.crop.width():,} × {self.crop.height():,}"
             f = QFont(self.font())
-            f.setPointSizeF(9)
+            f.setPointSizeF(9 * PT_SCALE)
             p.setFont(f)
             tw = p.fontMetrics().horizontalAdvance(txt) + 12
             th = p.fontMetrics().height() + 4

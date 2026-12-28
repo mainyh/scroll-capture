@@ -213,6 +213,11 @@ def _show_everywhere(win) -> None:
                                | AppKit.NSWindowCollectionBehaviorFullScreenAuxiliary)
 
 
+def prepare_overlay(view: int) -> None:
+    """Cover the menu bar and the Dock too."""
+    _show_everywhere(_ns_window(view))
+
+
 def set_own_window_rect(view: int, r: Rect, topmost: bool = True) -> bool:
     win = _ns_window(view)
     if topmost:
@@ -293,6 +298,7 @@ def send_wheel(delta: int) -> None:
     """Scroll at the cursor position. Positive ``delta`` scrolls up, negative down."""
     points = round(delta / WHEEL_DELTA * NOTCH_POINTS)
     ev = Quartz.CGEventCreateScrollWheelEvent(None, Quartz.kCGScrollEventUnitPixel, 1, points)
+    Quartz.CGEventSetFlags(ev, 0)       # a held Shift would turn it into horizontal scrolling
     Quartz.CGEventPost(Quartz.kCGHIDEventTap, ev)
 
 

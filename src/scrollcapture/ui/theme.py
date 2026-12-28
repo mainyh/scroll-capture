@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import logging
+import re
+import sys
 from dataclasses import dataclass
 
 from PySide6.QtCore import QObject, Qt, Signal
@@ -58,6 +60,18 @@ DARK = Tokens(
 )
 
 
+# 1 pt is 1 px on macOS but 1.33 px on Windows: scale so text keeps its size next to the
+# pixel-based layout.
+PT_SCALE = 4 / 3 if sys.platform == "darwin" else 1.0
+
+
+def scale_pt(qss: str) -> str:
+    """Apply PT_SCALE to every ``pt`` size of a style sheet."""
+    if PT_SCALE == 1.0:
+        return qss
+    return re.sub(r"(\d+(?:\.\d+)?)pt\b", lambda m: f"{float(m[1]) * PT_SCALE:.2f}pt", qss)
+
+
 def is_dark() -> bool:
     try:
         return QGuiApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark
@@ -93,7 +107,7 @@ def load_fonts() -> str:
 def font(pt: float = BASE_PT, weight: QFont.Weight = QFont.Weight.Normal) -> QFont:
     f = QFont(FONT_FAMILY)
     f.setFamilies(FALLBACK_FAMILIES if FONT_FAMILY == "Pretendard" else [FONT_FAMILY, "Segoe UI"])
-    f.setPointSizeF(pt)
+    f.setPointSizeF(pt * PT_SCALE)
     f.setWeight(weight)
     f.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
     return f
@@ -255,7 +269,7 @@ class Theme(QObject):
         self.t = tokens()
         self.app.setStyle("Fusion")
         self.app.setPalette(palette(self.t))
-        self.app.setStyleSheet(build_qss(self.t))
+        self.app.setStyleSheet(scale_pt(build_qss(self.t)))
         self.changed.emit()
 
     def icon(self, name: str, color: str | None = None):

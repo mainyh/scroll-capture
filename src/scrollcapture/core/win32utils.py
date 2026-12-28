@@ -426,6 +426,10 @@ own_window_rect = raw_window_rect
 set_own_window_rect = set_window_rect
 
 
+def prepare_overlay(_view: int) -> None:
+    pass
+
+
 def child_rect_at(hwnd: int, x: int, y: int, min_size: int = 80) -> Rect | None:
     child = smallest_child_at(hwnd, x, y, min_size)
     return raw_window_rect(child) if child and child != hwnd else None

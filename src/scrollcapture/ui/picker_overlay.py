@@ -10,9 +10,10 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, Q
 from PySide6.QtWidgets import QWidget
 
 from ..core.native import (MonitorInfo, Rect, WindowInfo, enum_top_windows, get_cursor_pos,
-                               monitors, process_path, own_window_rect, set_own_window_rect)
+                               monitors, prepare_overlay, process_path, own_window_rect, set_own_window_rect)
 from ..i18n import tr
 from .screens import match_screen
+from .theme import PT_SCALE
 
 HOVER_COLOR = QColor("#ff3b30")
 AREA_COLOR = QColor("#ffcc00")
@@ -58,6 +59,7 @@ class _Overlay(QWidget):
     def pin(self) -> None:
         """Force the window to cover the monitor's physical rectangle exactly."""
         hwnd = int(self.winId())
+        prepare_overlay(hwnd)
         for _ in range(3):
             if own_window_rect(hwnd) == self.phys:
                 break
@@ -140,7 +142,7 @@ class _Overlay(QWidget):
         if not text:
             return
         f = QFont(self.font())
-        f.setPointSizeF(9.5)
+        f.setPointSizeF(9.5 * PT_SCALE)
         p.setFont(f)
         fm = QFontMetrics(f)
         text = fm.elidedText(text, Qt.TextElideMode.ElideRight, int(max(120, min(hole.width(), 600))))
@@ -159,7 +161,7 @@ class _Overlay(QWidget):
     def _draw_hint(self, p: QPainter, full: QRectF) -> None:
         text = tr("pick.hint_area") if self.session.mode == "area" else tr("pick.hint_window")
         f = QFont(self.font())
-        f.setPointSizeF(10)
+        f.setPointSizeF(10 * PT_SCALE)
         p.setFont(f)
         fm = QFontMetrics(f)
         w, h = fm.horizontalAdvance(text) + 28, fm.height() + 14

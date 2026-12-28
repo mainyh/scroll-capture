@@ -48,10 +48,9 @@ def show_page(path: str) -> None:
 
 def main(out: Path) -> None:
     os.environ["HOME"] = tempfile.mkdtemp()     # keep the runner's / user's settings untouched
-    os.environ.setdefault("QT_FONT_DPI", "96")
     import Quartz
     from PySide6.QtCore import QEventLoop, QTimer
-    from PySide6.QtWidgets import QApplication, QMessageBox
+    from PySide6.QtWidgets import QApplication, QMessageBox, QTabWidget
 
     from scrollcapture.controller import Controller
     from scrollcapture.core import capture, native
@@ -142,7 +141,9 @@ def main(out: Path) -> None:
                   == [m.rect for m in native.monitors()])
         x, y = win.rect.center
         for kind in (Quartz.kCGEventLeftMouseDown, Quartz.kCGEventLeftMouseUp):
-            Quartz.CGEventPost(Quartz.kCGHIDEventTap, Quartz.CGEventCreateMouseEvent(None, kind, (x, y), 0))
+            ev = Quartz.CGEventCreateMouseEvent(None, kind, (x, y), 0)
+            Quartz.CGEventSetFlags(ev, 0)       # Control from the hotkey would make it a right click
+            Quartz.CGEventPost(Quartz.kCGHIDEventTap, ev)
             spin(0.1)
         check("capture starts", spin(15, lambda: ctl.state == "capturing"), (ctl.state, errors))
         spin(1.5)
@@ -157,7 +158,10 @@ def main(out: Path) -> None:
 
         # --- a native AppKit text view, normal and fast
         doc = Path(tempfile.mkdtemp()) / "e2e_text.txt"
-        doc.write_text("\n".join(f"line {i:04d}  " + "abcdefghij" * (1 + i % 5) for i in range(260)))
+        # digits only: the spelling checker would add underlines while capturing
+        rng = np.random.default_rng(2)
+        doc.write_text("\n".join(f"{i:04d}  " + " ".join(map(str, rng.integers(10, 99999, 1 + i % 7)))
+                                 for i in range(260)))
         subprocess.run(["open", "-a", "TextEdit", str(doc)], check=True)
         spin(20, lambda: find("e2e_text") is not None)
         spin(2)
@@ -181,6 +185,24 @@ def main(out: Path) -> None:
             check("fast result equals normal result", imgs[0].shape == imgs[1].shape
                   and (np.abs(imgs[0].astype(int) - imgs[1]) > 40).mean() < 0.001, [i.shape for i in imgs])
         shot("4_end")
+        subprocess.run(["pkill", "-x", "TextEdit"], check=False)
+
+        # --- look of the remaining windows
+        from scrollcapture.ui.editor_window import EditorWindow
+        from scrollcapture.ui.settings_dialog import SettingsDialog
+        ed = EditorWindow(np.repeat(page[:, :, None], 3, 2), "e2e page", s, near=(100, 100))
+        ed.show()
+        ed.raise_()
+        dlg = SettingsDialog(s, ctl.main)
+        for i in range(dlg.findChild(QTabWidget).count()):
+            spin(0.8)
+            if i == 0:
+                shot("6_editor")
+                dlg.show()
+                dlg.raise_()
+            dlg.findChild(QTabWidget).setCurrentIndex(i)
+            spin(0.5)
+            shot(f"7_settings{i}")
     finally:
         for p in procs:
             p.kill()
