@@ -3,7 +3,7 @@
 <h1 align="center">ScrollCapture</h1>
 
 <p align="center">
-Capture any scrollable Windows app — browsers, Outlook mail, Notepad, Explorer, PDF viewers — into <b>one long image</b>.
+Capture any scrollable app — browsers, Outlook mail, Notepad, Explorer, PDF viewers — into <b>one long image</b>. For Windows and macOS (beta).
 </p>
 
 <p align="center">
@@ -49,6 +49,20 @@ seamlessly. Sticky headers, floating buttons and scrollbars are handled automati
 Requirements: Windows 10 (2004+) or Windows 11, x64.
 
 **Uninstall:** ScrollCapture is portable. Delete `ScrollCapture.exe` and the folder `%APPDATA%\ScrollCapture`.
+
+### macOS (beta)
+
+Requirements: macOS 13 or later. Choose `arm64` for Apple Silicon or `x86_64` for Intel Macs.
+
+1. Open `ScrollCapture-vX.Y.Z-macos-<arch>.dmg` and drag **ScrollCapture** to **Applications**.
+2. The app is not notarized by Apple, so the first launch is blocked. Click **Open Anyway** in
+   **System Settings → Privacy & Security**, or run `xattr -dr com.apple.quarantine /Applications/ScrollCapture.app`.
+3. On the first capture, grant the two permissions the app asks for: **Screen & System Audio Recording** (to grab
+   the screen; restart the app afterwards) and **Accessibility** (to scroll the window). You may have to grant them
+   again after updating the app.
+
+On macOS the default global hotkey is `⌃⇧S` (Control+Shift+S), and `Ctrl` in the other shortcuts below means `⌘`.
+Minimized windows are not listed. Settings and the log are in `~/Library/Application Support/ScrollCapture`.
 
 ### Code signing policy
 
@@ -116,6 +130,8 @@ python -m scrollcapture          # run from source
 pytest                           # tests
 pyinstaller scrollcapture.spec   # -> dist\ScrollCapture.exe
 ```
+
+On macOS, start with `python3.11 -m venv .venv && source .venv/bin/activate`; the rest is the same (the result is `dist/ScrollCapture.app`).
 
 Releases are built by GitHub Actions when a `vX.Y.Z` tag is pushed (`.github/workflows/release.yml`).
 The design document (Korean) is in [`docs/planning.html`](docs/planning.html).

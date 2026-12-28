@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- macOS port (beta) for Apple Silicon and Intel, macOS 13 or later: same picker, scroll-area detection,
+  stitching and editor, with full Retina resolution. Needs the Screen Recording and Accessibility permissions.
+
 ## [0.10.0] - 2026-12-28
 
 ### Added

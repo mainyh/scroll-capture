@@ -3,7 +3,7 @@
 <h1 align="center">ScrollCapture</h1>
 
 <p align="center">
-브라우저, Outlook 메일, 메모장, 탐색기, PDF 뷰어 등 <b>스크롤되는 모든 Windows 프로그램</b>을 한 장의 긴 이미지로 캡쳐합니다.
+브라우저, Outlook 메일, 메모장, 탐색기, PDF 뷰어 등 <b>스크롤되는 모든 프로그램</b>을 (Windows, macOS 베타) 한 장의 긴 이미지로 캡쳐합니다.
 </p>
 
 <p align="center">
@@ -49,6 +49,19 @@
 지원 환경: Windows 10(2004 이상) / Windows 11, 64비트
 
 **삭제:** 설치형이 아니므로 `ScrollCapture.exe`와 `%APPDATA%\ScrollCapture` 폴더를 지우면 됩니다.
+
+### macOS (베타)
+
+지원 환경: macOS 13 이상. Apple Silicon은 `arm64`, Intel 맥은 `x86_64` 파일을 받습니다.
+
+1. `ScrollCapture-vX.Y.Z-macos-<arch>.dmg`를 열어 **ScrollCapture**를 **응용 프로그램** 폴더로 옮깁니다.
+2. Apple 공증을 받지 않은 앱이라 처음 실행하면 차단됩니다. **시스템 설정 → 개인정보 보호 및 보안**에서
+   **그래도 열기**를 누르거나, 터미널에서 `xattr -dr com.apple.quarantine /Applications/ScrollCapture.app`을 실행하세요.
+3. 첫 캡쳐 때 안내에 따라 두 권한을 켭니다. **화면 및 시스템 오디오 녹음**(화면 캡쳐)과 **손쉬운 사용**(창 스크롤)이며,
+   화면 녹음 권한은 앱을 다시 실행해야 적용됩니다. 앱을 업데이트하면 권한을 다시 켜야 할 수 있습니다.
+
+macOS의 전역 단축키 기본값은 `⌃⇧S`(Control+Shift+S)이고, 아래 표의 나머지 `Ctrl`은 `⌘`입니다.
+최소화된 창은 목록에 나오지 않습니다. 설정과 로그는 `~/Library/Application Support/ScrollCapture`에 저장됩니다.
 
 ### Code signing policy (코드 서명 정책)
 
@@ -114,6 +127,8 @@ python -m scrollcapture          # 소스로 실행
 pytest                           # 테스트
 pyinstaller scrollcapture.spec   # -> dist\ScrollCapture.exe
 ```
+
+macOS에서는 `python3.11 -m venv .venv && source .venv/bin/activate`로 시작하고 나머지는 같습니다(결과물: `dist/ScrollCapture.app`).
 
 `vX.Y.Z` 태그를 푸시하면 GitHub Actions가 릴리즈 파일을 만들어 올립니다(`.github/workflows/release.yml`).
 기획서는 [`docs/planning.html`](docs/planning.html)에 있습니다.

@@ -10,6 +10,7 @@ The release executable bundles the following third-party components, each under 
 | NumPy | BSD-3-Clause | https://numpy.org/ |
 | Pillow | MIT-CMU (HPND) | https://python-pillow.org/ |
 | python-mss | MIT | https://github.com/BoboTiG/python-mss |
+| PyObjC (macOS) | MIT | https://github.com/ronaldoussoren/pyobjc |
 | Pretendard (font) | SIL Open Font License 1.1 | https://github.com/orioncactus/pretendard |
 | PyInstaller bootloader | GPL-2.0 with bootloader exception | https://pyinstaller.org/ |
 
