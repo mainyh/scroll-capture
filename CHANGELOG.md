@@ -4,6 +4,17 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.11.1] - 2026-12-28
+
+### Fixed
+- macOS: a capture could end too early, without a warning, on pages where a whole screen changes only near
+  the right edge (for example a right-aligned column of numbers).
+- macOS: the top 28 points of full-screen and borderless windows were left out of the capture.
+- macOS: the app could fail to start on macOS 13.0-13.2 because it bundled a numpy built for macOS 14.
+  The build now checks that every bundled binary supports macOS 13.
+- macOS: the Accessibility request now shows the system prompt, and the message explains how to add the app
+  when it is missing from the list.
+
 ## [0.11.0] - 2026-12-28
 
 ### Added
@@ -65,6 +76,7 @@ First public beta.
 - Single-instance app, log file in `%APPDATA%\ScrollCapture`.
 - Portable single-file `ScrollCapture.exe` built with PyInstaller; GitHub Actions CI and release workflow.
 
+[0.11.1]: https://github.com/mainyh/scroll-capture/releases/tag/v0.11.1
 [0.11.0]: https://github.com/mainyh/scroll-capture/releases/tag/v0.11.0
 [0.10.0]: https://github.com/mainyh/scroll-capture/releases/tag/v0.10.0
 [0.9.2]: https://github.com/mainyh/scroll-capture/releases/tag/v0.9.2
