@@ -67,7 +67,7 @@ Minimized windows are not listed. Settings and the log are in `~/Library/Applica
 ### Code signing policy
 
 Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)
-(application in progress; releases up to v0.10.0 are unsigned).
+(application in progress; releases up to v0.11.0 are unsigned).
 Release binaries are built from this repository by GitHub Actions and every signing request is approved manually.
 See the full [code signing policy](CODE_SIGNING_POLICY.md), including team roles and the privacy policy:
 *this program will not transfer any information to other networked systems unless specifically requested by

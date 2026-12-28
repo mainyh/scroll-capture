@@ -4,11 +4,12 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.11.0] - 2026-12-28
 
 ### Added
 - macOS port (beta) for Apple Silicon and Intel, macOS 13 or later: same picker, scroll-area detection,
-  stitching and editor, with full Retina resolution. Needs the Screen Recording and Accessibility permissions.
+  stitching and editor. Needs the Screen Recording and Accessibility permissions. Not yet tested on Retina or
+  multi-display Macs.
 
 ## [0.10.0] - 2026-12-28
 
@@ -64,6 +65,7 @@ First public beta.
 - Single-instance app, log file in `%APPDATA%\ScrollCapture`.
 - Portable single-file `ScrollCapture.exe` built with PyInstaller; GitHub Actions CI and release workflow.
 
+[0.11.0]: https://github.com/mainyh/scroll-capture/releases/tag/v0.11.0
 [0.10.0]: https://github.com/mainyh/scroll-capture/releases/tag/v0.10.0
 [0.9.2]: https://github.com/mainyh/scroll-capture/releases/tag/v0.9.2
 [0.9.1]: https://github.com/mainyh/scroll-capture/releases/tag/v0.9.1
