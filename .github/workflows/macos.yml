@@ -14,7 +14,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { runner: macos-14, arch: arm64 }
           - { runner: macos-15, arch: arm64 }
+          - { runner: macos-26, arch: arm64 }
           - { runner: macos-15-intel, arch: x86_64 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
@@ -63,11 +65,11 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: macos-${{ matrix.arch }}
+          name: dmg-${{ matrix.runner }}-${{ matrix.arch }}
           path: out/dmg/
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: e2e-${{ matrix.arch }}
+          name: e2e-${{ matrix.runner }}-${{ matrix.arch }}
           path: out/e2e/
