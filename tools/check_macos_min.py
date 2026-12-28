@@ -11,6 +11,9 @@ from macholib.mach_o import CPU_TYPE_NAMES, LC_BUILD_VERSION, LC_VERSION_MIN_MAC
 from macholib.MachO import MachO
 
 
+MAGICS = {bytes.fromhex(m) for m in ("cffaedfe", "cefaedfe", "feedfacf", "feedface", "cafebabe", "cafebabf")}
+
+
 def min_versions(path: Path):
     for header in MachO(str(path)).headers:
         if CPU_TYPE_NAMES.get(header.header.cputype) not in (platform.machine(), platform.machine().upper()):
@@ -28,10 +31,10 @@ def main(app: Path) -> int:
     for p in sorted(app.rglob("*")):
         if p.is_symlink() or not p.is_file():
             continue
-        try:
-            versions = list(min_versions(p))
-        except ValueError:          # not a Mach-O file
-            continue
+        with open(p, "rb") as f:
+            if f.read(4) not in MAGICS:
+                continue
+        versions = list(min_versions(p))
         checked += bool(versions)
         bad += [f"{p.relative_to(app)} needs macOS {a}.{b}" for a, b in versions if (a, b) > declared]
     print(f"{checked} binaries checked, declared minimum {declared}")

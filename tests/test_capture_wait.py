@@ -137,29 +137,57 @@ def test_overlay_capture_continues_when_only_the_right_edge_moves(monkeypatch):
     assert np.array_equal(out.image[:, :1560], page[:, :1560])
 
 
-@pytest.mark.parametrize("texture", [False, True])
-def test_overlay_capture_ends_once_despite_the_fading_thumb(monkeypatch, texture):
+def _edge_page(kind, h=2500):
     rng = np.random.default_rng(3)
-    page = rng.integers(0, 255, (2500, 600, 3), dtype=np.uint8)
-    if not texture:
+    page = rng.integers(0, 255, (h, 600, 3), dtype=np.uint8)
+    if kind == "white":
         page[:, -60:] = 255
+    elif kind == "dark":
+        page[:, -60:] = 60
+    elif kind == "black-white":                 # black does not change under a black thumb
+        page[:, -60:] = rng.choice([0, 255], (h, 60, 1))
+    return page
+
+
+@pytest.mark.parametrize("kind", ["white", "dark", "noise", "black-white"])
+@pytest.mark.parametrize("height", [2500, 2513, 2700, 2791])
+def test_overlay_capture_does_not_repeat_the_end_when_the_thumb_fades(monkeypatch, kind, height):
+    page = _edge_page(kind, height)
     out = _capture_overlay(monkeypatch, page)
     assert out.reason == "end" and out.gaps == 0
     assert out.image.shape[0] == page.shape[0]
 
 
-def test_right_edge_text_scrolling_is_not_a_fading_scrollbar():
-    rng = np.random.default_rng(4)
-    page = np.full((900, 800, 3), 255, np.uint8)
-    for y in range(0, 880, 22):             # lines of right-aligned digits
-        page[y:y + 12, -34:-6] = rng.choice([0, 255], (12, 28, 1))
-    for dy in (7, 22, 30, 80, 300):
-        assert not capture._only_scrollbar_faded(page[:600], page[dy:dy + 600])
-    solid = np.full((600, 800, 3), 255, np.uint8)
-    moved = solid.copy()
-    solid[100:300, -18:-4] = 120
-    moved[140:340, -18:-4] = 120            # the thumb itself moved: the page did scroll
-    assert not capture._only_scrollbar_faded(solid, moved)
+def test_smooth_gradient_at_the_right_edge_is_not_a_fading_scrollbar(monkeypatch):
+    """A scrolled gradient looks exactly like a translucent overlay."""
+    page = np.random.default_rng(6).integers(0, 255, (3600, 600, 3), dtype=np.uint8)
+    page[600:2400] = 255
+    page[600:2400, -34:-4] = np.linspace(250, 10, 1800).astype(np.uint8)[:, None, None]
+    seen = []
+    orig = capture.CaptureEngine._resolve_edge
+
+    def spy(self, *args):
+        seen.append(orig(self, *args))
+        return seen[-1]
+
+    monkeypatch.setattr(capture.CaptureEngine, "_resolve_edge", spy)
+    out = _capture_overlay(monkeypatch, page)
+    assert seen and not seen[0][1]                 # recognized as scrolling
+    assert out.reason == "end"
+    assert np.array_equal(out.image[-500:, :500], page[-500:, :500])    # got to the real end
+
+
+def test_scroll_to_top_passes_a_screen_with_content_only_at_the_edge(monkeypatch):
+    page = np.random.default_rng(7).integers(0, 255, (6000, 600, 3), dtype=np.uint8)
+    page[500:5000, :560] = 255
+    app = FakeOverlayApp(page, 500, 0.0)
+    app.pos = app.old = 5400
+    monkeypatch.setattr(capture, "time", app)
+    monkeypatch.setattr(capture, "send_wheel", app.wheel)
+    monkeypatch.setattr(capture, "set_cursor_pos", lambda *a: None)
+    monkeypatch.setattr(capture, "OVERLAY_SCROLLBARS", True)
+    capture.CaptureEngine(Rect(0, 0, 600, 500), (5, 5), capture.CaptureOptions())._scroll_to_top(app)
+    assert app.pos == 0
 
 
 def _mon(l, t, r, b):
@@ -193,11 +221,12 @@ def test_detected_region_is_in_screen_units_on_retina(monkeypatch):
     assert region.detect_scroll_region(1, (400, 300)) == Rect(100, 200, 900, 550)
 
 
-def test_overlay_scrollbar_fading_is_not_scrolling(monkeypatch):
+def test_only_edge_differs_needs_overlay_scrollbars(monkeypatch):
     a = np.full((600, 800, 3), 255, np.uint8)
     b = a.copy()
     b[100:400, 780:794] = 120
     monkeypatch.setattr(capture, "OVERLAY_SCROLLBARS", True)
-    assert capture.CaptureEngine._unchanged(a, b)
+    assert capture.CaptureEngine._only_edge_differs(a, b)
+    assert not capture.CaptureEngine._only_edge_differs(a, a)
     monkeypatch.setattr(capture, "OVERLAY_SCROLLBARS", False)
-    assert not capture.CaptureEngine._unchanged(a, b)
+    assert not capture.CaptureEngine._only_edge_differs(a, b)

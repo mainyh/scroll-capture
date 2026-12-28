@@ -186,7 +186,9 @@ def main(out: Path) -> None:
                   and (np.abs(imgs[0].astype(int) - imgs[1]) > 40).mean() < 0.001, [i.shape for i in imgs])
             # --- full screen: no title bar, nothing may be cut off at the top
             import ApplicationServices as AX
-            AX.AXUIElementSetAttributeValue(native._ax_window(win.hwnd), "AXFullScreen", True)
+
+            from scrollcapture.core import macutils
+            AX.AXUIElementSetAttributeValue(macutils._ax_window(win.hwnd), "AXFullScreen", True)
             spin(4)
             full = native.window_rect(win.hwnd)
             check("window is full screen", full.width == native.monitors()[0].rect.width, full)

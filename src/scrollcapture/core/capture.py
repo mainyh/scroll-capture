@@ -55,6 +55,8 @@ EARLY_STABLE_S = 0.09    # unchanged this long after moving -> accept before the
 
 EDGE_PX = 48             # right edge where a scrollbar can be
 THUMB_PX = 36            # widest overlay scrollbar thumb (12 pt at 2 px per pt, plus margin)
+IDLE_S = 1.0             # overlay scrollbars start to fade out sooner than this
+IDLE_MAX_S = 2.5
 
 
 def _content_moved(a: np.ndarray, b: np.ndarray) -> bool:
@@ -65,37 +67,29 @@ def _content_moved(a: np.ndarray, b: np.ndarray) -> bool:
     return not stitcher.nearly_identical(a[:, :keep], b[:, :keep])
 
 
-def _only_scrollbar_faded(a: np.ndarray, b: np.ndarray) -> bool:
-    """Whether the frames differ just by an overlay scrollbar fading in or out in place.
+def _only_thumb_gone(a: np.ndarray, idle: np.ndarray) -> bool:
+    """Whether ``a`` is ``idle`` (grabbed after overlay scrollbars faded out) plus a thumb.
 
-    The thumb is one translucent gray bar at the right edge, so every pixel under it
-    changes by the same linear blend. Scrolled content does not: some of its pixels get
-    lighter while others get darker, or it changes in several separate pieces. A thumb
-    that moved also counts as a difference, because then the page did scroll.
+    A translucent thumb is one narrow bar in which every pixel is the same linear blend
+    of what is below it. Only used for the last step before the end of a page.
     """
-    if a.shape != b.shape or _content_moved(a, b):
+    if _content_moved(a, idle):
         return False
     edge = min(EDGE_PX, a.shape[1] // 4)
-    if edge == 0:
-        return False
-    sa, sb = a[:, -edge:].astype(np.float32), b[:, -edge:].astype(np.float32)
-    diff = (np.abs(sa - sb) > 4).any(axis=2)
+    va, vi = a[:, -edge:].astype(np.float32), idle[:, -edge:].astype(np.float32)
+    diff = (np.abs(va - vi) > 4).any(axis=2)
     if not diff.any():
         return True
     rows, cols = np.flatnonzero(diff.any(axis=1)), np.flatnonzero(diff.any(axis=0))
-    y0, y1, x0, x1 = rows[0], rows[-1] + 1, cols[0], cols[-1] + 1
-    if x1 - x0 > THUMB_PX or y1 - y0 < x1 - x0 or diff[y0:y1, x0:x1].mean() < 0.8:
+    if cols[-1] - cols[0] >= THUMB_PX:
         return False
-    va, vb = sa[y0:y1, x0:x1][diff[y0:y1, x0:x1]].ravel(), sb[y0:y1, x0:x1][diff[y0:y1, x0:x1]].ravel()
-    # Median-based levels: the antialiased rim of the thumb must not spoil the fit.
-    if np.percentile(va, 90) - np.percentile(va, 10) <= 10:
-        gain = 1.0
-    else:
-        gain = float(np.polyfit(va, vb, 1)[0])
-        if not 0.15 <= gain <= 7:
-            return False
-    rest = vb - gain * va
-    return float((np.abs(rest - np.median(rest)) <= 12 * max(1.0, gain)).mean()) >= 0.8
+    bar = np.s_[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1]
+    va, vi = va[bar].ravel(), vi[bar].ravel()
+    gain = 1.0 if np.ptp(np.percentile(vi, (10, 90))) <= 10 else float(np.polyfit(vi, va, 1)[0])
+    if not 0.15 <= gain <= 1:
+        return False
+    rest = va - gain * vi
+    return float((np.abs(rest - np.median(rest)) <= 12).mean()) >= 0.8     # the rim is antialiased
 
 
 def wait_stable(grab: Grabber, rect: Rect, delay_ms: int, settle_ms: int,
@@ -163,12 +157,45 @@ class CaptureEngine:
                            ref if self.opt.fast else None)
 
     @staticmethod
-    def _unchanged(a: np.ndarray, b: np.ndarray) -> bool:
-        # Overlay scrollbars fade in and out without anything having scrolled.
-        return stitcher.nearly_identical(a, b) or (OVERLAY_SCROLLBARS and _only_scrollbar_faded(a, b))
+    def _only_edge_differs(a: np.ndarray, b: np.ndarray) -> bool:
+        """An overlay scrollbar fading in or out - or content that is only at the right edge."""
+        return OVERLAY_SCROLLBARS and not stitcher.nearly_identical(a, b) and not _content_moved(a, b)
+
+    def _idle(self, grab: Grabber) -> np.ndarray:
+        """Wait until overlay scrollbars have faded out: nothing changes for ``IDLE_S``."""
+        a = grab.grab(self.region)
+        since = start = time.monotonic()
+        while not self.control.cancel:
+            now = time.monotonic()
+            if now - since >= IDLE_S or now - start >= IDLE_MAX_S:
+                break
+            time.sleep(0.06)
+            b = grab.grab(self.region)
+            if not stitcher.nearly_identical(a, b, tol=0.00002):
+                since = time.monotonic()
+            a = b
+        return a
+
+    def _resolve_edge(self, grab: Grabber, notches: int) -> tuple[np.ndarray, bool]:
+        """Only the right edge changed since ``last``: did the page scroll?
+
+        Appearance cannot tell a fading scrollbar from content reliably, so scroll once
+        more and compare two frames without a scrollbar. Returns the view after the
+        scroll and whether it is the end of the page.
+        """
+        cur = self._idle(grab)
+        for _ in range(2):
+            self._wheel(notches)
+            self._stable(grab)
+            if not stitcher.nearly_identical(cur, self._idle(grab)):
+                self._wheel(-notches)       # it does scroll: back to where ``cur`` was taken
+                self._stable(grab)
+                return cur, False
+        return cur, True
 
     def _scroll_to_top(self, grab: Grabber) -> None:
         prev = grab.grab(self.region)
+        prev_idle = None
         unchanged = 0
         for _ in range(120):
             if self.control.cancel or self.control.stop:
@@ -178,12 +205,18 @@ class CaptureEngine:
                 self._wheel(-3)
                 time.sleep(0.01)
             cur = self._stable(grab, ref=prev)
-            if self._unchanged(prev, cur):
+            if stitcher.nearly_identical(prev, cur):
                 unchanged += 1
-                if unchanged >= 2:
-                    return
+            elif self._only_edge_differs(prev, cur):
+                idle = self._idle(grab)
+                same = prev_idle is not None and stitcher.nearly_identical(prev_idle, idle)
+                unchanged = unchanged + 1 if same else 0
+                prev_idle = idle
             else:
                 unchanged = 0
+                prev_idle = None
+            if unchanged >= 2:
+                return
             prev = cur
 
     # ------------------------------------------------------------------ main
@@ -226,7 +259,16 @@ class CaptureEngine:
 
                 self._wheel(notches)
                 cur = self._stable(grab, ref=frames[-1])
-                if self._unchanged(cur, frames[-1]):
+                if self._only_edge_differs(cur, frames[-1]):
+                    cur, at_end = self._resolve_edge(grab, notches)
+                    if ctl.cancel:
+                        continue
+                    if at_end:
+                        if not _only_thumb_gone(frames[-1], cur):   # the last step did move a little
+                            frames.append(cur)
+                            sigs.append(stitcher.signature(cur))
+                        break
+                elif stitcher.nearly_identical(cur, frames[-1]):
                     same += 1
                     if same >= (3 if OVERLAY_SCROLLBARS else 2):      # nothing moved twice in a row -> bottom reached
                         break

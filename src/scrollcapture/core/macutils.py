@@ -111,15 +111,14 @@ raw_window_rect = window_rect
 
 def client_rect(hwnd: int) -> Rect:
     r = window_rect(hwnd)
-    return Rect(r.left, min(r.top + _title_bar_height(hwnd, r), r.bottom), r.right, r.bottom)
+    return Rect(r.left, min(r.top + _title_bar_height(hwnd), r.bottom), r.right, r.bottom)
 
 
-def _title_bar_height(hwnd: int, rect: Rect) -> int:
+def _title_bar_height(hwnd: int) -> int:
     """0 for full-screen and borderless windows, whose content starts at the very top."""
     w = _ax_window(hwnd)
-    if w is None:
-        return 0 if any(rect.intersect(m.rect) == m.rect for m in monitors()) else TITLE_BAR
-    if _ax_get(w, "AXFullScreen") or _ax_get(w, "AXCloseButton") is None:
+    # Unknown counts as "none": a title bar in the region does no harm, lost content does.
+    if w is None or _ax_get(w, "AXFullScreen") or _ax_get(w, "AXCloseButton") is None:
         return 0
     return TITLE_BAR
 
@@ -166,7 +165,8 @@ def _ax_window(hwnd: int):
     rect = window_rect(hwnd)
     for w in _ax_get(app, "AXWindows") or []:
         r = _ax_rect(w)
-        if r and abs(r.left - rect.left) <= 2 and abs(r.top - rect.top) <= 2 and abs(r.width - rect.width) <= 2:
+        if r and max(abs(r.left - rect.left), abs(r.top - rect.top),
+                     abs(r.right - rect.right), abs(r.bottom - rect.bottom)) <= 2:
             return w
     return None
 
