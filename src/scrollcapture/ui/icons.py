@@ -1,4 +1,8 @@
-"""Monochrome line icons (24×24, drawn for this project) rendered from inline SVG."""
+"""Monochrome line icons (24×24) rendered from inline SVG.
+
+Drawn for this project, except "github" (based on Tabler Icons, MIT) and "undo" (based on Lucide, ISC);
+see THIRD_PARTY_NOTICES.md.
+"""
 from __future__ import annotations
 
 import hashlib

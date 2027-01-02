@@ -26,7 +26,7 @@ VSVersionInfo(
       StringStruct('FileDescription', 'ScrollCapture - scrolling screenshot tool'),
       StringStruct('FileVersion', '{version}'),
       StringStruct('InternalName', 'ScrollCapture'),
-      StringStruct('LegalCopyright', 'Copyright (c) 2026 김용훈 (mainyh). MIT License.'),
+      StringStruct('LegalCopyright', 'Copyright (c) 2026 mainyh. MIT License.'),
       StringStruct('OriginalFilename', 'ScrollCapture.exe'),
       StringStruct('ProductName', 'ScrollCapture'),
       StringStruct('ProductVersion', '{version}')])]),
@@ -42,6 +42,7 @@ a = Analysis(
         (str(SRC / "scrollcapture" / "resources"), "scrollcapture/resources"),
         (str(ROOT / "LICENSE"), "."),
         (str(ROOT / "THIRD_PARTY_NOTICES.md"), "."),
+        (str(ROOT / "licenses"), "licenses"),
     ],
     hiddenimports=[],
     excludes=[
@@ -68,7 +69,7 @@ if sys.platform == "darwin":
             "NSRequiresAquaSystemAppearance": False,
             "LSMinimumSystemVersion": "13.0",     # checked by tools/check_macos_min.py
             "LSApplicationCategoryType": "public.app-category.utilities",
-            "NSHumanReadableCopyright": "Copyright (c) 2026 김용훈 (mainyh). MIT License.",
+            "NSHumanReadableCopyright": "Copyright (c) 2026 mainyh. MIT License.",
         },
     )
 else:
