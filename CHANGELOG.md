@@ -4,7 +4,7 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.11.2] - 2027-01-02
 
 ### Changed
 - The downloads now include the full license texts of all bundled components (`licenses/`), and the third-party
@@ -83,6 +83,7 @@ First public beta.
 - Single-instance app, log file in `%APPDATA%\ScrollCapture`.
 - Portable single-file `ScrollCapture.exe` built with PyInstaller; GitHub Actions CI and release workflow.
 
+[0.11.2]: https://github.com/mainyh/scroll-capture/releases/tag/v0.11.2
 [0.11.1]: https://github.com/mainyh/scroll-capture/releases/tag/v0.11.1
 [0.11.0]: https://github.com/mainyh/scroll-capture/releases/tag/v0.11.0
 [0.10.0]: https://github.com/mainyh/scroll-capture/releases/tag/v0.10.0
