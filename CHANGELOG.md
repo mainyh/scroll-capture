@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- The downloads now include the full license texts of all bundled components (`licenses/`), and the third-party
+  notices also list OpenSSL, libffi, bzip2, ncurses, Mesa, LLVM and the sources of two icons.
+
 ## [0.11.1] - 2026-12-28
 
 ### Fixed

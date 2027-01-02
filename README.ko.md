@@ -140,5 +140,5 @@ macOS에서는 `python3.11 -m venv .venv && source .venv/bin/activate`로 시작
 
 ## 라이선스
 
-[MIT](LICENSE) © 2026 김용훈 (mainyh). 함께 배포되는 오픈소스 목록은 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 있습니다
+[MIT](LICENSE) © 2026 mainyh. 함께 배포되는 오픈소스 목록은 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 있습니다
 (Qt/PySide6는 LGPL-3.0으로 사용).

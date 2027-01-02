@@ -73,6 +73,7 @@ jobs:
           mkdir -p stage out/dmg
           cp -R dist/ScrollCapture.app stage/
           cp LICENSE THIRD_PARTY_NOTICES.md stage/
+          cp -R licenses stage/
           ln -s /Applications stage/Applications
           dmg="ScrollCapture-v$v-macos-${{ matrix.arch }}.dmg"
           hdiutil create -volname ScrollCapture -srcfolder stage -ov -format UDZO "out/dmg/$dmg"

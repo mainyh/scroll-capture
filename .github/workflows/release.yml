@@ -105,6 +105,7 @@ jobs:
           $stage = "stage\$name"
           New-Item -ItemType Directory -Force $stage | Out-Null
           Copy-Item dist\ScrollCapture.exe, LICENSE, THIRD_PARTY_NOTICES.md, CODE_SIGNING_POLICY.md, README.md, README.ko.md, CHANGELOG.md $stage
+          Copy-Item licenses $stage -Recurse
           Compress-Archive -Path "$stage\*" -DestinationPath "out\$name.zip"
 
       - uses: actions/upload-artifact@v7

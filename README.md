@@ -153,5 +153,5 @@ app name and version, your display scaling (100%/125%/150%…) and the log file.
 
 ## License
 
-[MIT](LICENSE) © 2026 김용훈 (mainyh). Third-party components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+[MIT](LICENSE) © 2026 mainyh. Third-party components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 (Qt/PySide6 are used under the LGPL-3.0).
